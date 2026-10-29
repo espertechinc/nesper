@@ -24,6 +24,7 @@ namespace com.espertech.esper.regressionrun.runner
     {
         private const string TEST_CONFIG_FACTORY_CLASS = "CONFIGFACTORY_CLASS";
         private const string SYSTEM_PROPERTY_LOG_CODE = "esper_logcode";
+        private const string ENV_SINGLE_ASSEMBLY = "NESPER_SINGLE_ASSEMBLY";
 
         public static Configuration GetConfiguration(IContainer container)
         {
@@ -66,6 +67,13 @@ namespace com.espertech.esper.regressionrun.runner
             }
 
             config.Common.EventMeta.IsEnableXmlXsd = true;
+
+            // allows the suites to be run against the one-assembly-per-module compiler mode
+            if (Environment.GetEnvironmentVariable(ENV_SINGLE_ASSEMBLY) == "1")
+            {
+                config.Compiler.ByteCode.IsSingleAssemblyPerModule = true;
+            }
+
             return config;
         }
     }

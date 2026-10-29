@@ -277,6 +277,7 @@ namespace com.espertech.esper.compiler.@internal.util
 				compileTimeServices,
 				path.Compileds,
 				artifactRepository,
+				compilerPool.DeferredClasses,
 				out var moduleArtifact);
 
 			compilationState.Artifacts.Add(moduleArtifact);
@@ -313,6 +314,7 @@ namespace com.espertech.esper.compiler.@internal.util
 			ModuleCompileTimeServices compileTimeServices,
 			IList<EPCompiled> path,
 			IArtifactRepository artifactRepository,
+			IList<CodegenClass> deferredClasses,
 			out ICompileArtifact artifact)
 		{
 			var serializerFactory = compileTimeServices.SerializerFactory;
@@ -512,8 +514,11 @@ namespace com.espertech.esper.compiler.@internal.util
 			
 			var context = new CompilerAbstractionCompilationContext(compileTimeServices, path);
 			
+			// statement classes held back by the compiler pool (single-assembly-per-module) share this assembly
+			IList<CodegenClass> moduleClasses = new List<CodegenClass>(deferredClasses) { clazz };
+
 			artifact = compilerAbstraction.CompileClasses(
-				Collections.SingletonList(clazz),
+				moduleClasses,
 				context,
 				compilationState);
 
