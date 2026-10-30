@@ -34,9 +34,10 @@ namespace com.espertech.esper.common.client.artifact
             _repositoryTable = new Dictionary<string, IArtifactRepository>();
 
 #if NETCOREAPP3_0_OR_GREATER
+            // fire-and-forget queries run from the default repository and may reference deployed assemblies
             DefaultRepository = new ArtifactRepositoryAssemblyLoadContext(
                 _parentTypeResolver,
-                _assemblyResolver);
+                ResolveSharedAssembly);
 #else
             DefaultRepository = new ArtifactRepositoryAppDomain(AppDomain.CurrentDomain);
 #endif
@@ -47,17 +48,47 @@ namespace com.espertech.esper.common.client.artifact
         /// </summary>
         public void Dispose()
         {
-            lock (this) {
+            List<IArtifactRepository> repositories;
+            lock (_repositoryTable) {
                 // Copy the repositories into a temporary list
-                var repositories = _repositoryTable.Values.ToList();
-                Log.Info($"Dispose(): cleaning up {repositories.Count} repositories");
+                repositories = _repositoryTable.Values.ToList();
                 // Clear the repositories table to avoid lingering references
                 _repositoryTable.Clear();
-                // Dispose of all repositories that were created by this manager
-                foreach (var repository in repositories) {
-                    repository.Dispose();
-                }
             }
+
+            Log.Info($"Dispose(): cleaning up {repositories.Count} repositories");
+            // Dispose of all repositories that were created by this manager, then the default repository
+            foreach (var repository in repositories) {
+                repository.Dispose();
+            }
+
+            DefaultRepository.Dispose();
+        }
+
+        /// <summary>
+        /// Resolves an assembly that a deployment references but does not contain itself, such as one from a module
+        /// it depends on through the path.  An assembly another deployment has already loaded is preferred, so that
+        /// both deployments bind to the same types; then any deployment that holds it; then the default repository.
+        /// </summary>
+        private Assembly ResolveSharedAssembly(AssemblyName assemblyName)
+        {
+            var artifactId = assemblyName.Name;
+
+            List<IArtifactRepository> repositories;
+            lock (_repositoryTable) {
+                repositories = _repositoryTable.Values.ToList();
+            }
+
+            var candidates = repositories
+                .Select(_ => _.Resolve(artifactId))
+                .Where(_ => _ != null)
+                .ToList();
+            var artifact =
+                candidates.FirstOrDefault(_ => _.HasMaterializedAssembly) ??
+                candidates.FirstOrDefault() ??
+                DefaultRepository.Resolve(artifactId);
+
+            return artifact?.Assembly ?? _assemblyResolver?.Invoke(assemblyName);
         }
 
         /// <summary>
@@ -80,7 +111,7 @@ namespace com.espertech.esper.common.client.artifact
                     artifactRepository = new ArtifactRepositoryAssemblyLoadContext(
                         deploymentId,
                         _parentTypeResolver,
-                        _assemblyResolver);
+                        ResolveSharedAssembly);
 #else
                     artifactRepository = new ArtifactRepositoryAppDomain(AppDomain.CurrentDomain);
 #endif
@@ -102,4 +133,4 @@ namespace com.espertech.esper.common.client.artifact
             }
         }
     }
-}
+}

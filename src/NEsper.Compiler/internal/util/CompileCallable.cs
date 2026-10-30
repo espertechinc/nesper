@@ -47,7 +47,8 @@ namespace com.espertech.esper.compiler.@internal.util
 			try {
 				CompilerAbstractionCompilationContext context =
 					new CompilerAbstractionCompilationContext(compileTimeServices, path);
-				compilerAbstraction.CompileClasses(compilableItem.Classes, context, compilationState);
+				var artifact = compilerAbstraction.CompileClasses(compilableItem.Classes, context, compilationState);
+				compilationState.Add(artifact);
 			}
 			catch (Exception e) {
 				return new CompilableItemResult(e);

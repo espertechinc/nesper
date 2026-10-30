@@ -2,6 +2,7 @@
 using System.Linq;
 
 using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.@internal.context.util;
 using com.espertech.esper.compat;
 
 namespace com.espertech.esper.common.client.util
@@ -34,31 +35,36 @@ namespace com.espertech.esper.common.client.util
         {
             typeName = typeName.Replace('$', '+');
 
-            // First pass is to see if the class exists in the materialized space
-            var materializedType = _artifactRepository.Artifacts
+            // A user-supplied parent (for example a deployment type resolver option) is consulted first, as with
+            // parent-first class loading.  The runtime's own parent chain is not: it ends in the default repository,
+            // which holds a copy of every compiled artifact and would load this scope's assemblies into its own load
+            // context, which is never unloaded, and give this scope a different Type than its own assemblies bind to.
+            var isRuntimeParent = _parent is ParentTypeResolver || _parent is ArtifactTypeResolver;
+            if (!isRuntimeParent) {
+                var parentType = _parent.ResolveType(typeName, false);
+                if (parentType != null) {
+                    return parentType;
+                }
+            }
+
+            // Types from this scope's own artifacts are resolved here, materializing the assembly into this scope's
+            // load context if needed.
+            var artifacts = _artifactRepository.Artifacts
                 .OfType<IRuntimeArtifact>()
+                .Where(_ => _.Contains(typeName))
+                .ToList();
+
+            // prefer an assembly that is already materialized
+            var ownType = artifacts
                 .Where(_ => _.HasMaterializedAssembly)
-                .Where(_ => _.Contains(typeName))
+                .Concat(artifacts.Where(_ => !_.HasMaterializedAssembly))
                 .Select(_ => _.Assembly.GetType(typeName, false, false))
-                .FirstOrDefault();
-            if (materializedType != null) {
-                return materializedType;
+                .FirstOrDefault(_ => _ != null);
+            if (ownType != null || !isRuntimeParent) {
+                return ownType;
             }
 
-            // However, if we do not find a materialized version, then check with
-            // the parent to see if there is an existing materialized type
-            var parentType = _parent.ResolveType(typeName, false);
-            if (parentType != null) {
-                return parentType;
-            }
-
-            // Attempt the same pass through the artifacts, but this time materialize any
-            // assembly that contains the type
-            return _artifactRepository.Artifacts
-                .OfType<IRuntimeArtifact>()
-                .Where(_ => _.Contains(typeName))
-                .Select(_ => _.Assembly.GetType(typeName, false, false))
-                .FirstOrDefault();
+            return _parent.ResolveType(typeName, false);
         }
     }
 }

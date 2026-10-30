@@ -19,21 +19,37 @@ namespace com.espertech.esper.common.@internal.compile.compiler
     {
         private readonly ISet<IArtifact> _artifacts = new HashSet<IArtifact>();
 
-        public ICollection<IArtifact> Artifacts => _artifacts;
+        /// <summary>
+        /// Returns a snapshot of the artifacts.  Statements compile concurrently on the compiler thread pool,
+        /// so all changes go through <see cref="Add(IArtifact)"/> and <see cref="Remove"/>.
+        /// </summary>
+        public ICollection<IArtifact> Artifacts {
+            get {
+                lock (_artifacts) {
+                    return new List<IArtifact>(_artifacts);
+                }
+            }
+        }
 
         public void Add(IEnumerable<IArtifact> artifacts)
         {
-            _artifacts.AddAll(artifacts);
+            lock (_artifacts) {
+                _artifacts.AddAll(artifacts);
+            }
         }
 
         public void Add(IArtifact artifact)
         {
-            _artifacts.Add(artifact);
+            lock (_artifacts) {
+                _artifacts.Add(artifact);
+            }
         }
 
         public void Remove(IArtifact artifact)
         {
-            _artifacts.Remove(artifact);
+            lock (_artifacts) {
+                _artifacts.Remove(artifact);
+            }
         }
     }
 } // end of namespace

@@ -152,7 +152,12 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			IDictionary<string, ClassProvided> moduleClasses = new Dictionary<string, ClassProvided>();
 			var classProvidedCollectorRuntime = new ClassProvidedCollectorRuntime(moduleClasses);
 			var artifactRepositoryManager = services.ArtifactRepositoryManager;
-			var artifactRepository = artifactRepositoryManager.DefaultRepository;
+			// Resolve create-class artifacts from the deployment's own repository so that their assemblies load into
+			// the deployment's (unloadable) load context, alongside the statements that use them.  Recovery does not
+			// create a deployment repository and still uses the default one.
+			var artifactRepository =
+				artifactRepositoryManager.GetArtifactRepository(deploymentId) ??
+				artifactRepositoryManager.DefaultRepository;
 			try {
 				provider.ModuleProvider.InitializeClassProvided(new EPModuleClassProvidedInitServicesImpl(classProvidedCollectorRuntime, artifactRepository));
 			}

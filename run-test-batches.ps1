@@ -264,6 +264,10 @@ try {
         Write-Header "Batch $batchNumber/$($batchesToRun.Count): $($batch.name)"
         Write-Info "Description: $($batch.description)"
         Write-Info "Filter: $($batch.filter)"
+
+        # A batch may target a test project other than the default one
+        $batchProject = if ($batch.testProjectPath) { $batch.testProjectPath } else { $testProject }
+        Write-Info "Test Project: $batchProject"
         Write-Info "Timeout: $($batch.timeout)ms"
 
         $batchStartTime = Get-Date
@@ -278,9 +282,10 @@ try {
         $trxFile = Join-Path $testResultsDir "$($batch.name).trx"
         $testArgs = @(
             "test",
+            (Join-Path $scriptDir $batchProject),
             "--filter", $batch.filter,
             "--framework", $targetFramework,
-            "--settings", "../../$runSettings",
+            "--settings", (Join-Path $scriptDir $runSettings),
             "--logger", "console;verbosity=$consoleVerbosity",
             "--logger", "trx;LogFileName=$trxFile"
         )

@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.runtime.client;
 
@@ -42,13 +43,25 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				}
 			}
 
+			// per-deployment: move the artifacts into a repository of the deployment's own, so that its assemblies
+			// load into a load context that is unloaded with the deployment (as deploy does)
+			var artifactRepositoryManager = runtime.ServicesContext.ArtifactRepositoryManager;
+			var compileds = new EPCompiled[items.Length];
+			for (var i = 0; i < items.Length; i++) {
+				var artifactRepository = artifactRepositoryManager.GetArtifactRepository(deploymentIds[i], true);
+				compileds[i] = new EPCompiled(
+					artifactRepository,
+					items[i].Compiled.Artifacts.Select(source => artifactRepository.Deploy(source)).ToList(),
+					items[i].Compiled.Manifest);
+			}
+
 			// per-deployment: obtain module providers
 			var moduleProviders = new ModuleProviderCLPair[items.Length];
 			for (var i = 0; i < items.Length; i++) {
 				var classLoader = DeployerHelperResolver.GetTypeResolver(i, items[i].Options.DeploymentTypeResolverOption, runtime.ServicesContext);
 				try {
 					moduleProviders[i] = ModuleProviderUtil.Analyze(
-						items[i].Compiled,
+						compileds[i],
 						classLoader,
 						runtime.ServicesContext.ClassProvidedPathRegistry);
 				}
@@ -150,7 +163,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 					runtime.ServicesContext.DeploymentRecoveryService.Add(
 						deploymentIds[i],
 						stmtLightweights[i].StatementIdFirstStatement,
-						items[i].Compiled,
+						compileds[i],
 						recoveryInformation.StatementUserObjectsRuntime,
 						recoveryInformation.StatementNamesWhenProvidedByAPI,
 						stmtLightweights[i].SubstitutionParameters,
@@ -171,6 +184,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		{
 			for (var i = 0; i < deploymentIds.Length; i++) {
 				services.TypeResolverParent.Remove(deploymentIds[i]);
+				services.ArtifactRepositoryManager.RemoveArtifactRepository(deploymentIds[i]);
 			}
 		}
 

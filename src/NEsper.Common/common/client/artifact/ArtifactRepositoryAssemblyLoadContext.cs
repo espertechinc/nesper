@@ -35,6 +35,7 @@ namespace com.espertech.esper.common.client.artifact
         public ArtifactRepositoryAssemblyLoadContext(
             TypeResolver parentTypeResolver,
             AssemblyResolver assemblyResolver)
+            : base(holdRegisteredWeakly: true)
         {
             _assemblyLoadContext = CreateAssemblyLoadContext(
                 this,
@@ -73,6 +74,7 @@ namespace com.espertech.esper.common.client.artifact
 #endif
             _assemblyLoadContext?.Unload();
             _assemblyLoadContext = null;
+            base.Dispose();
         }
 
         protected override Supplier<Assembly> MaterializeAssemblySupplier(byte[] image)
@@ -167,4 +169,4 @@ namespace com.espertech.esper.common.client.artifact
         public override TypeResolver TypeResolver => _typeResolver;
     }
 #endif
-}
+}

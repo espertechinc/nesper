@@ -91,7 +91,7 @@ namespace com.espertech.esper.compiler.@internal.util
 				try {
 					var context = new CompilerAbstractionCompilationContext(_compileTimeServices, _path);
 					var artifact = _compilerAbstraction.CompileClasses(item.Classes, context, _compilationState);
-					_compilationState.Artifacts.Add(artifact);
+					_compilationState.Add(artifact);
 				}
 				finally {
 					item.PostCompileLatch.Completed(_compilationState.Artifacts);

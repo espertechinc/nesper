@@ -155,16 +155,23 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 					artifactRepository,
 					compiled.Artifacts.Select(source => artifactRepository.Deploy(source)).ToList(),
 					compiled.Manifest);
-				
-				deployerResult = Deployer.DeployFresh(
-					deploymentId,
-					currentStatementId.Value,
-					recompiled,
-					options.StatementNameRuntime,
-					options.StatementUserObjectRuntime,
-					options.StatementSubstitutionParameter,
-					options.DeploymentTypeResolverOption,
-					_runtime);
+
+				try {
+					deployerResult = Deployer.DeployFresh(
+						deploymentId,
+						currentStatementId.Value,
+						recompiled,
+						options.StatementNameRuntime,
+						options.StatementUserObjectRuntime,
+						options.StatementSubstitutionParameter,
+						options.DeploymentTypeResolverOption,
+						_runtime);
+				}
+				catch (Exception) {
+					// a failed deployment is never undeployed, so its repository (and load context) goes here
+					_artifactRepositoryManager.RemoveArtifactRepository(deploymentId);
+					throw;
+				}
 				statementIdRecovery.CurrentStatementId = currentStatementId + deployerResult.Statements.Length;
 
 				// dispatch event

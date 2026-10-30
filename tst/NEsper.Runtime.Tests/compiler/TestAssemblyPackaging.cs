@@ -64,20 +64,9 @@ namespace com.espertech.esper.runtime.compiler
                 new CompilerArguments(configuration));
             Report($"single={singleAssembly} threads={threads}", compiled);
 
-            // Baseline quirk: with the thread pool active (default) and more than one statement, the per-statement
-            // assemblies are registered with the compile-time repository but are not added to EPCompiled.Artifacts.
-            // Layout is therefore only asserted where it is complete.
-            if (singleAssembly || threads == 0) {
-                Assert.That(CountTypes(compiled, "StatementProvider"), Is.EqualTo(STATEMENT_COUNT));
-                Assert.That(CountTypes(compiled, "ModuleProvider"), Is.EqualTo(1));
-            }
-
-            if (singleAssembly) {
-                Assert.That(compiled.Artifacts.Count, Is.EqualTo(1));
-            }
-            else if (threads == 0) {
-                Assert.That(compiled.Artifacts.Count, Is.EqualTo(STATEMENT_COUNT + 1));
-            }
+            Assert.That(CountTypes(compiled, "StatementProvider"), Is.EqualTo(STATEMENT_COUNT));
+            Assert.That(CountTypes(compiled, "ModuleProvider"), Is.EqualTo(1));
+            Assert.That(compiled.Artifacts.Count, Is.EqualTo(singleAssembly ? 1 : STATEMENT_COUNT + 1));
 
             var runtime = EPRuntimeProvider.GetRuntime(
                 $"TestAssemblyPackaging-{singleAssembly}-{threads}-{Guid.NewGuid():N}",

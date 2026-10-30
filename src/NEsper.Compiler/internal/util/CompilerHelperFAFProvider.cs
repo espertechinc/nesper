@@ -334,10 +334,11 @@ namespace com.espertech.esper.compiler.@internal.util
 				
 			var context = new CompilerAbstractionCompilationContext(compileTimeServices, path.Compileds);
 			
-			compileTimeServices.CompilerAbstraction.CompileClasses(
+			var artifact = compileTimeServices.CompilerAbstraction.CompileClasses(
 				Collections.SingletonList(clazz),
 				context,
 				compilerState);
+			compilerState.Add(artifact);
 
 			return CodeGenerationIDGenerator.GenerateClassNameWithNamespace(
 				compileTimeServices.Namespace,

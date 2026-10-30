@@ -280,7 +280,7 @@ namespace com.espertech.esper.compiler.@internal.util
 				compilerPool.DeferredClasses,
 				out var moduleArtifact);
 
-			compilationState.Artifacts.Add(moduleArtifact);
+			compilationState.Add(moduleArtifact);
 
 			// remove path create-class class-provided artifacts
 			compileTimeServices.ClassProvidedCompileTimeResolver.RemoveFrom(compilationState.Remove);
