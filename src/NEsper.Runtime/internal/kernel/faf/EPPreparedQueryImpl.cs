@@ -26,22 +26,27 @@ namespace com.espertech.esper.runtime.@internal.kernel.faf
         private readonly FAFQueryMethodProvider queryMethodProvider;
         private readonly FAFQueryMethodSessionPrepared prepared;
         private readonly AtomicBoolean serviceStatusProvider;
+        private readonly FAFQueryArtifactScope artifactScope;
 
         public EPPreparedQueryImpl(
             AtomicBoolean serviceStatusProvider,
             FAFQueryMethodProvider queryMethodProvider,
             FAFQueryMethodSessionPrepared prepared,
-            EPServicesContext epServicesContext)
+            EPServicesContext epServicesContext,
+            FAFQueryArtifactScope artifactScope = null)
         {
             this.serviceStatusProvider = serviceStatusProvider;
             this.queryMethodProvider = queryMethodProvider;
             this.prepared = prepared;
             this.epServicesContext = epServicesContext;
+            this.artifactScope = artifactScope;
+            artifactScope?.MaterializeAll();
         }
 
         public void Close()
         {
             prepared.Close();
+            artifactScope?.Dispose();
         }
 
         public EPFireAndForgetQueryResult Execute()

@@ -107,20 +107,24 @@ namespace com.espertech.esper.common.client.artifact
         {
             lock (_repositoryTable) {
                 if (!_repositoryTable.TryGetValue(deploymentId, out var artifactRepository) && createIfMissing) {
-#if NETCOREAPP3_0_OR_GREATER
-                    artifactRepository = new ArtifactRepositoryAssemblyLoadContext(
-                        deploymentId,
-                        _parentTypeResolver,
-                        ResolveSharedAssembly);
-#else
-                    artifactRepository = new ArtifactRepositoryAppDomain(AppDomain.CurrentDomain);
-#endif
-
+                    artifactRepository = CreateArtifactRepository(deploymentId);
                     _repositoryTable[deploymentId] = artifactRepository;
                 }
 
                 return artifactRepository;
             }
+        }
+
+        public IArtifactRepository CreateArtifactRepository(string name)
+        {
+#if NETCOREAPP3_0_OR_GREATER
+            return new ArtifactRepositoryAssemblyLoadContext(
+                name,
+                _parentTypeResolver,
+                ResolveSharedAssembly);
+#else
+            return new ArtifactRepositoryAppDomain(AppDomain.CurrentDomain);
+#endif
         }
 
         public void RemoveArtifactRepository(string deploymentId)

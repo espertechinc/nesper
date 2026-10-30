@@ -152,22 +152,86 @@ namespace com.espertech.esper.runtime.compiler
             return loadContexts;
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static IList<WeakReference> CompileExecuteFireAndForget(EPRuntime runtime, Configuration configuration)
+        /// <summary>
+        /// Returns weak references to the load contexts of fire-and-forget queries that are still loaded.
+        /// </summary>
+        private static IEnumerable<WeakReference> FireAndForgetLoadContexts()
+        {
+            return AssemblyLoadContext.All
+                .Where(_ => _.Name?.StartsWith("artifact-repository-assembly-load-context-faf-") ?? false)
+                .Select(_ => new WeakReference(_))
+                .ToList();
+        }
+
+        private static EPCompiled CompileQuery(string epl, EPRuntime runtime, Configuration configuration)
         {
             var arguments = new CompilerArguments(configuration);
             arguments.Path.Add(runtime.RuntimePath);
-            var compiled = EPCompilerProvider.Compiler.CompileQuery("select count(*) as c from MyWindow", arguments);
+            return EPCompilerProvider.Compiler.CompileQuery(epl, arguments);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IList<WeakReference> CompileExecuteFireAndForget(EPRuntime runtime, Configuration configuration)
+        {
+            var compiled = CompileQuery("select count(*) as c from MyWindow", runtime, configuration);
 
             var result = runtime.FireAndForgetService.ExecuteQuery(compiled);
             Assert.That(result.Array.Single().Get("c"), Is.EqualTo(1L));
 
-            // a query has no deployment and so no load context of its own; the compiled query itself must go
-            return new List<WeakReference> { new WeakReference(compiled) };
+            var references = new List<WeakReference> { new WeakReference(compiled) };
+            references.AddRange(FireAndForgetLoadContexts());
+            return references;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IList<WeakReference> CompilePrepareFireAndForget(
+            EPRuntime runtime,
+            Configuration configuration,
+            bool close)
+        {
+            var compiled = CompileQuery("select count(*) as c from MyWindow", runtime, configuration);
+
+            var prepared = runtime.FireAndForgetService.PrepareQuery(compiled);
+            for (var i = 0; i < 2; i++) {
+                Assert.That(prepared.Execute().Array.Single().Get("c"), Is.EqualTo(1L));
+            }
+
+            var references = new List<WeakReference> { new WeakReference(compiled), new WeakReference(prepared) };
+            references.AddRange(FireAndForgetLoadContexts());
+            if (close) {
+                prepared.Close();
+            }
+
+            return references;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static IList<WeakReference> CompilePrepareParameterizedFireAndForget(
+            EPRuntime runtime,
+            Configuration configuration,
+            bool close)
+        {
+            var compiled = CompileQuery(
+                "select count(*) as c from MyWindow where IntPrimitive = ?:value:int",
+                runtime,
+                configuration);
+
+            var prepared = runtime.FireAndForgetService.PrepareQueryWithParameters(compiled);
+            prepared.SetObject("value", 10);
+            Assert.That(runtime.FireAndForgetService.ExecuteQuery(prepared).Array.Single().Get("c"), Is.EqualTo(1L));
+
+            var references = new List<WeakReference> { new WeakReference(compiled), new WeakReference(prepared) };
+            references.AddRange(FireAndForgetLoadContexts());
+            if (close) {
+                prepared.Close();
+            }
+
+            return references;
         }
 
         private static bool AwaitCollected(IList<WeakReference> references)
         {
+            // several rounds: a finalizer may only start an unload, which completes on a later collection
             for (var i = 0; i < 20 && references.Any(_ => _.IsAlive); i++) {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
@@ -281,6 +345,30 @@ namespace com.espertech.esper.runtime.compiler
                     AssertCyclesDoNotRetainArtifacts(
                         "fire-and-forget",
                         () => CompileExecuteFireAndForget(runtime, configuration));
+                });
+        }
+
+        /// <summary>
+        /// A prepared query that is closed releases its load context on close; one that is not is released when
+        /// the prepared query is collected.
+        /// </summary>
+        [Test]
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestPreparedFireAndForgetCyclesDoNotRetainArtifacts(bool close)
+        {
+            var configuration = MakeConfiguration(false, 0);
+            WithRuntime(
+                configuration,
+                runtime => {
+                    runtime.DeploymentService.Deploy(Compile(MODULE_WINDOW, configuration));
+                    runtime.EventService.SendEventBean(new SupportBean("E1", 10), "SupportBean");
+                    AssertCyclesDoNotRetainArtifacts(
+                        $"prepared fire-and-forget close={close}",
+                        () => CompilePrepareFireAndForget(runtime, configuration, close));
+                    AssertCyclesDoNotRetainArtifacts(
+                        $"prepared parameterized fire-and-forget close={close}",
+                        () => CompilePrepareParameterizedFireAndForget(runtime, configuration, close));
                 });
         }
     }
