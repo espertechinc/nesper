@@ -14,24 +14,27 @@ namespace com.espertech.esper.common.client.artifact
     public class DefaultArtifact : ICompileArtifact,
         IRuntimeArtifact
     {
-        private ISet<string> _typeNames;
         private Assembly _assembly;
 
-        public DefaultArtifact(string id)
+        public DefaultArtifact(CompiledAssembly compiled)
         {
-            Id = id;
-            _typeNames = new HashSet<string>();
+            Compiled = compiled;
         }
+
+        /// <summary>
+        /// The compiled assembly (name, image and type names) this artifact is for.
+        /// </summary>
+        public CompiledAssembly Compiled { get; }
 
         /// <summary>
         /// A unique identifier for the artifact (within a given repository).
         /// </summary>
-        public string Id { get; }
+        public string Id => Compiled.Name;
 
         /// <summary>
         /// The byte array of the image for the assembly
         /// </summary>
-        public byte[] Image { get; set; }
+        public byte[] Image => Compiled.Image;
 
         /// <summary>
         /// Deploy the artifact within the repository it was created in.
@@ -71,17 +74,14 @@ namespace com.espertech.esper.common.client.artifact
         /// <summary>
         /// Internal use only
         /// </summary>
-        public MetadataReference MetadataReference { get; set; }
+        public MetadataReference MetadataReference => Compiled.MetadataReference;
 
         /// <summary>
         /// The set of unique type names exported by compilation.
         /// </summary>
         public ICollection<Type> ExportedTypes => Assembly.GetExportedTypes();
 
-        public IEnumerable<string> TypeNames {
-            get => _typeNames;
-            set => _typeNames = new HashSet<string>(value);
-        }
+        public IEnumerable<string> TypeNames => Compiled.TypeNames;
 
         /// <summary>
         /// Returns true if the artifact contains the given type name.
@@ -90,7 +90,7 @@ namespace com.espertech.esper.common.client.artifact
         /// <returns></returns>
         public bool Contains(string typeName)
         {
-            return _typeNames.Contains(typeName);
+            return Compiled.Contains(typeName);
         }
 
         protected bool Equals(DefaultArtifact other)

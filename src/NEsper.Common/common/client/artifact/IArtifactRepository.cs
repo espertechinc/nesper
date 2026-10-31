@@ -24,10 +24,10 @@ namespace com.espertech.esper.common.client.artifact
         IEnumerable<IRuntimeArtifact> RuntimeArtifacts { get; }
 
         /// <summary>
-        /// Registers a byte image with the repository and returns a unique id for that artifact.
+        /// Registers a compiled assembly with the repository and returns the artifact for it.
         /// </summary>
         /// <returns>Returns a registered artifact</returns>
-        ICompileArtifact Register(EPCompilationUnit compilationUnit);
+        ICompileArtifact Register(CompiledAssembly compiledAssembly);
 
         /// <summary>
         /// Resolves an artifact from the repository.

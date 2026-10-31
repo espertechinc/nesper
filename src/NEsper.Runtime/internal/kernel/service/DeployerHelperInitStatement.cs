@@ -10,9 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
-#if NETCOREAPP3_0_OR_GREATER
 using System.Runtime.Loader;
-#endif
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.util;
@@ -61,12 +59,10 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			// get module statements
 			IList<StatementProvider> statementResources;
 			try {
-#if NETCOREAPP3_0_OR_GREATER
 				if (Log.IsDebugEnabled) {
 					var assemblyLoadContext = AssemblyLoadContext.GetLoadContext(moduleProvider.ModuleProvider.GetType().Assembly);
 					Log.Debug("AssemblyLoadContext: {0}", assemblyLoadContext);
 				}
-#endif
 				
 				statementResources = moduleProvider.ModuleProvider.Statements;
 			}

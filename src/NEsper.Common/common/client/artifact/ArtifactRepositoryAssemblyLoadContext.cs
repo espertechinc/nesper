@@ -6,14 +6,11 @@ using com.espertech.esper.compat;
 using com.espertech.esper.compat.function;
 using com.espertech.esper.compat.logging;
 
-#if NETCOREAPP3_0_OR_GREATER
 using System.Reflection;
 using System.Runtime.Loader;
-#endif
 
 namespace com.espertech.esper.common.client.artifact
 {
-#if NETCOREAPP3_0_OR_GREATER
     public class ArtifactRepositoryAssemblyLoadContext : BaseArtifactRepository,
         IDisposable
     {
@@ -168,5 +165,4 @@ namespace com.espertech.esper.common.client.artifact
         /// <value></value>
         public override TypeResolver TypeResolver => _typeResolver;
     }
-#endif
 }

@@ -8,9 +8,6 @@ using com.espertech.esper.compat.function;
 
 using Microsoft.CodeAnalysis;
 
-#if NETCOREAPP3_0_OR_GREATER
-#endif
-
 namespace com.espertech.esper.common.client.artifact
 {
     public abstract class BaseArtifactRepository : IArtifactRepository
@@ -76,20 +73,14 @@ namespace com.espertech.esper.common.client.artifact
 
 
         /// <summary>
-        /// Registers an image with the repository and returns a unique id for that artifact.
+        /// Registers a compiled assembly with the repository and returns the artifact for it.
         /// </summary>
         /// <returns></returns>
-        public ICompileArtifact Register(EPCompilationUnit compilationUnit)
+        public ICompileArtifact Register(CompiledAssembly compiledAssembly)
         {
-            var image = compilationUnit.Image;
-            var id = compilationUnit.Name;
-            var metadataReference = MetadataReference.CreateFromImage(image);
-            var materializer = MaterializeAssemblySupplier(image);
-            var artifact = new DefaultArtifact(id) {
-                Image = image,
-                MetadataReference = metadataReference,
-                TypeNames = compilationUnit.TypeNames
-            };
+            var id = compiledAssembly.Name;
+            var materializer = MaterializeAssemblySupplier(compiledAssembly.Image);
+            var artifact = new DefaultArtifact(compiledAssembly);
 
             var entry = new ArtifactEntry(artifact, _holdRegisteredWeakly);
             artifact.AssemblySupplier = () => {
@@ -151,20 +142,14 @@ namespace com.espertech.esper.common.client.artifact
         {
             // the artifact id, it does not change
             var artifactId = source.Id;
-            // the source artifact image
-            var artifactImage = source.Image;
             // materializer; when the source assembly is already loaded (for example a json class that was needed
             // at compile time) it is shared, since a second copy would define distinct types with the same names
             var materializer = source is IRuntimeArtifact { HasMaterializedAssembly: true } runtimeSource
                 ? () => runtimeSource.Assembly
-                : MaterializeAssemblySupplier(artifactImage);
-            // create the runtime artifact
-            var target = new DefaultArtifact(artifactId) {
-                Image = artifactImage,
-                // no metadata references for runtime artifacts
-                MetadataReference = null,
-                AssemblySupplier = materializer,
-                TypeNames = source.TypeNames
+                : MaterializeAssemblySupplier(source.Image);
+            // create the runtime artifact; it shares the source's compiled assembly
+            var target = new DefaultArtifact(source.Compiled) {
+                AssemblySupplier = materializer
             };
 
             // register with this repository

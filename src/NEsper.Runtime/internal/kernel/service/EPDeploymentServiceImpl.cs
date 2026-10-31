@@ -10,9 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-#if NETCOREAPP3_0_OR_GREATER
 using com.espertech.esper.common.client.artifact;
-#endif
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.context.util;

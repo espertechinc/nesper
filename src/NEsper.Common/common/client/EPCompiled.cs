@@ -51,6 +51,11 @@ namespace com.espertech.esper.common.client
         public ICollection<ICompileArtifact> Artifacts { get; }
 
         /// <summary>
+        ///     Returns the compiled assemblies (name, image and type names), without loading them.
+        /// </summary>
+        public IReadOnlyList<CompiledAssembly> CompiledAssemblies => Artifacts.Select(_ => _.Compiled).ToList();
+
+        /// <summary>
         ///     Returns a manifest object
         /// </summary>
         /// <returns>manifest</returns>

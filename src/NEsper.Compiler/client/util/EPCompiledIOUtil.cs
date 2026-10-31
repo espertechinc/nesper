@@ -12,9 +12,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
-#if NETCOREAPP3_0_OR_GREATER
 using System.Runtime.Loader;
-#endif
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
@@ -50,7 +48,6 @@ namespace com.espertech.esper.compiler.client.util
 
 		private static Assembly LoadAssembly(byte[] image)
 		{
-#if NETCOREAPP3_0_OR_GREATER
 			var assemblyLoadContext = AssemblyLoadContext.CurrentContextualReflectionContext;
 			if (assemblyLoadContext == null) {
 				assemblyLoadContext = AssemblyLoadContext.Default;
@@ -58,9 +55,6 @@ namespace com.espertech.esper.compiler.client.util
 
 			using var stream = new MemoryStream(image);
 			return assemblyLoadContext.LoadFromStream(stream);
-#else
-			return AppDomain.CurrentDomain.Load(image);
-#endif
 		}
 		
 		/// <summary>
@@ -74,10 +68,8 @@ namespace com.espertech.esper.compiler.client.util
 		public static EPCompiled Read(IArtifactRepositoryManager artifactRepositoryManager, FileInfo fileInfo)
 		{
 			var image = File.ReadAllBytes(fileInfo.FullName);
-			var unit = new EPCompilationUnit() {
-				Image = image,
-				TypeNames = new EmptySet<string>()
-			};
+			var name = AssemblyName.GetAssemblyName(fileInfo.FullName).Name;
+			var unit = new CompiledAssembly(name, image, new EmptySet<string>());
 			var repository = artifactRepositoryManager.DefaultRepository;
 			var artifact = repository.Register(unit);
 			var assembly = artifact.Runtime.Assembly;

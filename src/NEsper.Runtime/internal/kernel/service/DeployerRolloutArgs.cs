@@ -1,8 +1,5 @@
 ﻿using System.Collections.Generic;
 
-#if NETCOREAPP3_0_OR_GREATER
-#endif
-
 using com.espertech.esper.runtime.client;
 
 namespace com.espertech.esper.runtime.@internal.kernel.service

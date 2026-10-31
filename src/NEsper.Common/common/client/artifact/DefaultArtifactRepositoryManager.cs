@@ -5,9 +5,6 @@ using System.Reflection;
 
 using com.espertech.esper.compat;
 
-#if NETCOREAPP3_0_OR_GREATER
-#endif
-
 using com.espertech.esper.compat.logging;
 
 namespace com.espertech.esper.common.client.artifact
@@ -21,26 +18,18 @@ namespace com.espertech.esper.common.client.artifact
         private readonly TypeResolver _parentTypeResolver;
         private readonly AssemblyResolver _assemblyResolver;
 
-#if NETCOREAPP3_0_OR_GREATER
         public DefaultArtifactRepositoryManager(
             TypeResolver parentTypeResolver,
             AssemblyResolver assemblyResolver)
-#else
-        public DefaultArtifactRepositoryManager(TypeResolver parentTypeResolver)
-#endif
         {
             _parentTypeResolver = parentTypeResolver;
             _assemblyResolver = assemblyResolver;
             _repositoryTable = new Dictionary<string, IArtifactRepository>();
 
-#if NETCOREAPP3_0_OR_GREATER
             // fire-and-forget queries run from the default repository and may reference deployed assemblies
             DefaultRepository = new ArtifactRepositoryAssemblyLoadContext(
                 _parentTypeResolver,
                 ResolveSharedAssembly);
-#else
-            DefaultRepository = new ArtifactRepositoryAppDomain(AppDomain.CurrentDomain);
-#endif
         }
 
         /// <summary>
@@ -117,14 +106,10 @@ namespace com.espertech.esper.common.client.artifact
 
         public IArtifactRepository CreateArtifactRepository(string name)
         {
-#if NETCOREAPP3_0_OR_GREATER
             return new ArtifactRepositoryAssemblyLoadContext(
                 name,
                 _parentTypeResolver,
                 ResolveSharedAssembly);
-#else
-            return new ArtifactRepositoryAppDomain(AppDomain.CurrentDomain);
-#endif
         }
 
         public void RemoveArtifactRepository(string deploymentId)

@@ -12,9 +12,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
-#if NETCOREAPP3_0_OR_GREATER
 using System.Runtime.Loader;
-#endif
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
@@ -233,7 +231,7 @@ namespace com.espertech.esper.compiler.@internal.util
         /// <summary>
         /// Compiles the specified code generation class into an assembly.
         /// </summary>
-        public EPCompilationUnit Compile()
+        public CompiledAssembly Compile()
         {
 #if COMPILATION_DIAGNOSTICS
             var startMicro = PerformanceObserver.MicroTime;
@@ -278,7 +276,7 @@ namespace com.espertech.esper.compiler.@internal.util
         /// <summary>
         /// Compiles the specified code generation class into an assembly.
         /// </summary>
-        private EPCompilationUnit CompileInternal()
+        private CompiledAssembly CompileInternal()
         {
             // Convert the codegen class into it's source representation.
             var syntaxTreePairs = CreateSyntaxTree();
@@ -314,11 +312,7 @@ namespace com.espertech.esper.compiler.@internal.util
 
             var assemblyImage = EmitToImage(compilation);
 
-            return new EPCompilationUnit() {
-                Name = assemblyName,
-                Image = assemblyImage,
-                TypeNames = exportedTypes
-            };
+            return new CompiledAssembly(assemblyName, assemblyImage, exportedTypes);
         }
 
         private void WriteCodeAudit(IList<System.Tuple<string, string, SyntaxTree>> syntaxTreePairs, string targetDirectory)

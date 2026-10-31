@@ -26,6 +26,11 @@ namespace com.espertech.esper.common.client.artifact
     public interface ICompileArtifact : IArtifact
     {
         /// <summary>
+        /// The compiled assembly (name, image and type names) this artifact is for.
+        /// </summary>
+        public CompiledAssembly Compiled { get; }
+
+        /// <summary>
         /// The byte array of the image for the assembly
         /// </summary>
         public byte[] Image { get; }

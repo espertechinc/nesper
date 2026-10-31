@@ -10,9 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
-#if NETCOREAPP3_0_OR_GREATER
 using System.Runtime.Loader;
-#endif
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
@@ -67,11 +65,7 @@ namespace com.espertech.esper.common.@internal.compile.compiler
 
         private static IEnumerable<Assembly> GetCoreAssemblies()
         {
-#if NETCOREAPP3_0_OR_GREATER
             return AssemblyLoadContext.Default.Assemblies;
-#else
-            return AppDomain.CurrentDomain.GetAssemblies();
-#endif
         }
     }
 } // end of namespace
