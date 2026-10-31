@@ -43,16 +43,20 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				}
 			}
 
-			// per-deployment: move the artifacts into a repository of the deployment's own, so that its assemblies
-			// load into a load context that is unloaded with the deployment (as deploy does)
-			var artifactRepositoryManager = runtime.ServicesContext.ArtifactRepositoryManager;
+			// per-deployment: create the load context its assemblies load into, unloaded with the deployment (as
+			// deploy does)
+			var deploymentLoadContexts = runtime.ServicesContext.DeploymentLoadContexts;
 			var compileds = new EPCompiled[items.Length];
+			var loadContexts = new ModuleLoadContext[items.Length];
 			for (var i = 0; i < items.Length; i++) {
-				var artifactRepository = artifactRepositoryManager.GetArtifactRepository(deploymentIds[i], true);
-				compileds[i] = new EPCompiled(
-					artifactRepository,
-					items[i].Compiled.Artifacts.Select(source => artifactRepository.Deploy(source)).ToList(),
-					items[i].Compiled.Manifest);
+				compileds[i] = items[i].Compiled;
+				try {
+					loadContexts[i] = deploymentLoadContexts.Create(deploymentIds[i], compileds[i]);
+				}
+				catch (Exception) {
+					RolloutCleanClassloader(deploymentIds, runtime.ServicesContext);
+					throw;
+				}
 			}
 
 			// per-deployment: obtain module providers
@@ -62,6 +66,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				try {
 					moduleProviders[i] = ModuleProviderUtil.Analyze(
 						compileds[i],
+						loadContexts[i],
 						classLoader,
 						runtime.ServicesContext.ClassProvidedPathRegistry);
 				}
@@ -184,7 +189,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		{
 			for (var i = 0; i < deploymentIds.Length; i++) {
 				services.TypeResolverParent.Remove(deploymentIds[i]);
-				services.ArtifactRepositoryManager.RemoveArtifactRepository(deploymentIds[i]);
+				services.DeploymentLoadContexts.Remove(deploymentIds[i]);
 			}
 		}
 
@@ -260,6 +265,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		{
 			var moduleDependencies = moduleProvider.ModuleProvider.ModuleDependencies;
 			var deploymentIdDependencies = DeployerHelperResolver.ResolveDependencies(rolloutItemNumber, moduleDependencies, services);
+			services.DeploymentLoadContexts.AddDependencies(deploymentId, deploymentIdDependencies);
 
 			// initialize EPL objects defined by module
 			var moduleEPLObjects = InitializeEPLObjects(moduleProvider, deploymentId, services);

@@ -2,6 +2,7 @@
 using System.Linq;
 
 using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.common.@internal.context.util;
 using com.espertech.esper.compat;
 
@@ -12,9 +13,9 @@ namespace com.espertech.esper.common.client.util
         private readonly TypeResolver _parent;
 
         /// <summary>
-        /// Artifacts that are relevant (and exposed) for this scope.
+        /// Finds a type exported by this scope's own assemblies, or returns null.
         /// </summary>
-        private readonly IArtifactRepository _artifactRepository;
+        private readonly Func<string, Type> _findOwnType;
 
         /// <summary>
         /// Constructor.
@@ -24,9 +25,28 @@ namespace com.espertech.esper.common.client.util
         public ArtifactTypeResolver(
             IArtifactRepository artifactRepository,
             TypeResolver parent)
+            : this(typeName => FindType(artifactRepository, typeName), parent)
+        {
+        }
+
+        /// <summary>
+        /// Constructor.
+        /// </summary>
+        /// <param name="loadContext">Load context whose assemblies are relevant (and exposed) for this classLoader scope</param>
+        /// <param name="parent">The parent classLoader scope</param>
+        public ArtifactTypeResolver(
+            ModuleLoadContext loadContext,
+            TypeResolver parent)
+            : this(loadContext.FindType, parent)
+        {
+        }
+
+        private ArtifactTypeResolver(
+            Func<string, Type> findOwnType,
+            TypeResolver parent)
         {
             _parent = parent;
-            _artifactRepository = artifactRepository;
+            _findOwnType = findOwnType;
         }
 
         public virtual Type ResolveType(
@@ -47,24 +67,31 @@ namespace com.espertech.esper.common.client.util
                 }
             }
 
-            // Types from this scope's own artifacts are resolved here, materializing the assembly into this scope's
-            // load context if needed.
-            var artifacts = _artifactRepository.Artifacts
-                .OfType<IRuntimeArtifact>()
-                .Where(_ => _.Contains(typeName))
-                .ToList();
-
-            // prefer an assembly that is already materialized
-            var ownType = artifacts
-                .Where(_ => _.HasMaterializedAssembly)
-                .Concat(artifacts.Where(_ => !_.HasMaterializedAssembly))
-                .Select(_ => _.Assembly.GetType(typeName, false, false))
-                .FirstOrDefault(_ => _ != null);
+            // Types from this scope's own assemblies are resolved here, loading the assembly into this scope's load
+            // context if needed.
+            var ownType = _findOwnType.Invoke(typeName);
             if (ownType != null || !isRuntimeParent) {
                 return ownType;
             }
 
             return _parent.ResolveType(typeName, false);
+        }
+
+        private static Type FindType(
+            IArtifactRepository artifactRepository,
+            string typeName)
+        {
+            var artifacts = artifactRepository.Artifacts
+                .OfType<IRuntimeArtifact>()
+                .Where(_ => _.Contains(typeName))
+                .ToList();
+
+            // prefer an assembly that is already materialized
+            return artifacts
+                .Where(_ => _.HasMaterializedAssembly)
+                .Concat(artifacts.Where(_ => !_.HasMaterializedAssembly))
+                .Select(_ => _.Assembly.GetType(typeName, false, false))
+                .FirstOrDefault(_ => _ != null);
         }
     }
 }

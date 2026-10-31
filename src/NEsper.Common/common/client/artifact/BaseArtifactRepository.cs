@@ -18,13 +18,6 @@ namespace com.espertech.esper.common.client.artifact
         private readonly IDictionary<string, ArtifactEntry> _idToArtifact;
 
         /// <summary>
-        /// Compile artifacts deployed into this repository.  They are held so that, while deployed, they stay
-        /// available to the repository that registered them (for example as metadata references for later
-        /// compiles against the runtime path), even after the caller has released the EPCompiled.
-        /// </summary>
-        private readonly IList<ICompileArtifact> _deployedSources;
-
-        /// <summary>
         /// When true, registered artifacts are held weakly until their assembly is materialized.
         /// </summary>
         private readonly bool _holdRegisteredWeakly;
@@ -39,7 +32,6 @@ namespace com.espertech.esper.common.client.artifact
         protected BaseArtifactRepository(bool holdRegisteredWeakly = false)
         {
             _idToArtifact = new Dictionary<string, ArtifactEntry>();
-            _deployedSources = new List<ICompileArtifact>();
             _holdRegisteredWeakly = holdRegisteredWeakly;
         }
 
@@ -65,7 +57,6 @@ namespace com.espertech.esper.common.client.artifact
         {
             lock (_idToArtifact) {
                 _idToArtifact.Clear();
-                _deployedSources.Clear();
             }
         }
 
@@ -130,35 +121,6 @@ namespace com.espertech.esper.common.client.artifact
                     return LiveArtifacts().OfType<ICompileArtifact>().Select(_ => _.MetadataReference).ToList();
                 }
             }
-        }
-
-        /// <summary>
-        /// Takes an artifact that existed in one repository and deploys it in
-        /// another.  Deployment materializes the assembly.
-        /// </summary>
-        /// <param name="source"></param>
-        /// <returns></returns>
-        public ICompileArtifact Deploy(ICompileArtifact source)
-        {
-            // the artifact id, it does not change
-            var artifactId = source.Id;
-            // materializer; when the source assembly is already loaded (for example a json class that was needed
-            // at compile time) it is shared, since a second copy would define distinct types with the same names
-            var materializer = source is IRuntimeArtifact { HasMaterializedAssembly: true } runtimeSource
-                ? () => runtimeSource.Assembly
-                : MaterializeAssemblySupplier(source.Image);
-            // create the runtime artifact; it shares the source's compiled assembly
-            var target = new DefaultArtifact(source.Compiled) {
-                AssemblySupplier = materializer
-            };
-
-            // register with this repository
-            lock (_idToArtifact) {
-                _idToArtifact[artifactId] = new ArtifactEntry(target, false);
-                _deployedSources.Add(source);
-            }
-
-            return target;
         }
 
         /// <summary>

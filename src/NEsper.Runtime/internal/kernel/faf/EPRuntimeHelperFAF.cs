@@ -27,10 +27,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.faf
     {
         public static FAFProvider QueryMethod(
             EPCompiled compiled,
+            ModuleLoadContext loadContext,
             EPServicesContext services)
         {
             var classLoader = ClassProvidedImportClassLoaderFactory.GetClassLoader(
-                compiled.ArtifactRepository,
+                loadContext,
                 services.TypeResolverParent,
                 services.ClassProvidedPathRegistry);
 

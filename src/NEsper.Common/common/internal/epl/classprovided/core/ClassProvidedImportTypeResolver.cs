@@ -11,6 +11,7 @@ using System;
 using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.util;
 using com.espertech.esper.common.@internal.collection;
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.common.@internal.type;
 using com.espertech.esper.compat;
 
@@ -26,6 +27,15 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.core
             TypeResolver parent,
             PathRegistry<string, ClassProvided> pathRegistry)
             : base(artifactRepository, parent)
+        {
+            _pathRegistry = pathRegistry;
+        }
+
+        public ClassProvidedImportTypeResolver(
+            ModuleLoadContext loadContext,
+            TypeResolver parent,
+            PathRegistry<string, ClassProvided> pathRegistry)
+            : base(loadContext, parent)
         {
             _pathRegistry = pathRegistry;
         }

@@ -10,8 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-using com.espertech.esper.common.client.artifact;
-
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.context.util;
 using com.espertech.esper.common.@internal.epl.expression.core;
@@ -34,7 +32,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
 		private readonly EPServicesContext _services;
 		private readonly EPRuntimeSPI _runtime;
-		private readonly IArtifactRepositoryManager _artifactRepositoryManager;
 
 		public EPDeploymentServiceImpl(
 			EPServicesContext services,
@@ -42,7 +39,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		{
 			_services = services;
 			_runtime = runtime;
-			_artifactRepositoryManager = _services.ArtifactRepositoryManager;
 		}
 
 		public EPDeploymentRollout Rollout(ICollection<EPDeploymentRolloutCompiled> items)
@@ -147,29 +143,15 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 					options,
 					_runtime.ServicesContext.DeploymentLifecycleService);
 
-				var artifactRepository = _artifactRepositoryManager
-					.GetArtifactRepository(deploymentId, true);
-				var recompiled = new EPCompiled(
-					artifactRepository,
-					compiled.Artifacts.Select(source => artifactRepository.Deploy(source)).ToList(),
-					compiled.Manifest);
-
-				try {
-					deployerResult = Deployer.DeployFresh(
-						deploymentId,
-						currentStatementId.Value,
-						recompiled,
-						options.StatementNameRuntime,
-						options.StatementUserObjectRuntime,
-						options.StatementSubstitutionParameter,
-						options.DeploymentTypeResolverOption,
-						_runtime);
-				}
-				catch (Exception) {
-					// a failed deployment is never undeployed, so its repository (and load context) goes here
-					_artifactRepositoryManager.RemoveArtifactRepository(deploymentId);
-					throw;
-				}
+				deployerResult = Deployer.DeployFresh(
+					deploymentId,
+					currentStatementId.Value,
+					compiled,
+					options.StatementNameRuntime,
+					options.StatementUserObjectRuntime,
+					options.StatementSubstitutionParameter,
+					options.DeploymentTypeResolverOption,
+					_runtime);
 				statementIdRecovery.CurrentStatementId = currentStatementId + deployerResult.Statements.Length;
 
 				// dispatch event
@@ -373,8 +355,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				_services.EpServicesHA.DeploymentRecoveryService.Remove(deploymentId);
 				_services.DeploymentLifecycleService.RemoveDeployment(deploymentId);
 
-				//Console.WriteLine($"UndeployRemoveInternal: RemoveArtifactRepository {deploymentId}");
-				_artifactRepositoryManager.RemoveArtifactRepository(deploymentId);
+				_services.DeploymentLoadContexts.Remove(deploymentId);
 				
 				DispatchOnUndeploymentEvent(deployment, -1);
 

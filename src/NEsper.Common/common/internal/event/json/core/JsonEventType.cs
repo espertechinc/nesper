@@ -66,6 +66,8 @@ namespace com.espertech.esper.common.@internal.@event.json.core
 
         public IJsonSerializer Serializer => _serializer;
 
+        public Type DelegateType => _delegateType;
+
         public IJsonDelegate Delegate => _delegate;
 
         public JsonEventType(

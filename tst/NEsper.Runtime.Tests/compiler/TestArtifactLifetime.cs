@@ -6,6 +6,7 @@ using System.Runtime.Loader;
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.common.client.configuration;
 using com.espertech.esper.common.client.hook.singlerowfunc;
 using com.espertech.esper.common.@internal.support;
@@ -78,7 +79,7 @@ namespace com.espertech.esper.runtime.compiler
         private static IEnumerable<WeakReference> LoadContextOf(string deploymentId)
         {
             return AssemblyLoadContext.All
-                .Where(_ => _.Name == "artifact-repository-assembly-load-context-" + deploymentId)
+                .Where(_ => _.Name == ModuleLoadContext.NAME_PREFIX + deploymentId)
                 .Select(_ => new WeakReference(_))
                 .ToList();
         }
@@ -158,7 +159,7 @@ namespace com.espertech.esper.runtime.compiler
         private static IEnumerable<WeakReference> FireAndForgetLoadContexts()
         {
             return AssemblyLoadContext.All
-                .Where(_ => _.Name?.StartsWith("artifact-repository-assembly-load-context-faf-") ?? false)
+                .Where(_ => _.Name?.StartsWith(ModuleLoadContext.NAME_PREFIX + "faf-") ?? false)
                 .Select(_ => new WeakReference(_))
                 .ToList();
         }

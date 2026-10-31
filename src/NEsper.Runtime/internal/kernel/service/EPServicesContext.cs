@@ -80,6 +80,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 	public class EPServicesContext : EPServicesEvaluation, EPServicesPath
 	{
 		private readonly IArtifactRepositoryManager _artifactRepositoryManager;
+		private readonly DeploymentLoadContexts _deploymentLoadContexts;
 		private readonly IObjectCopier _objectCopier;
 		private readonly ILockManager _lockManager;
 		private readonly IReaderWriterLockManager _readerWriterLockManager;
@@ -251,6 +252,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		    IThreadLocalManager threadLocalManager)
 	    {
 		    _artifactRepositoryManager = artifactRepositoryManager;
+		    // Last resort for a reference no deployment holds: the default repository, which holds the artifacts of
+		    // compiles still in use.  A module compiled against one compile of a path module and deployed next to a
+		    // different compile of it references assemblies only the first compile has.
+		    _deploymentLoadContexts = new DeploymentLoadContexts(
+			    assemblyName => artifactRepositoryManager.DefaultRepository.Resolve(assemblyName.Name)?.Assembly);
 		    _objectCopier = objectCopier;
 		    _lockManager = lockManager;
 		    _readerWriterLockManager = readerWriterLockManager;
@@ -337,12 +343,15 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 	    public void Destroy()
 	    {
 		    _epServicesHA?.Destroy();
+		    _deploymentLoadContexts.Dispose();
 	    }
 
 	    public void Initialize() {
 	    }
 
 	    public IArtifactRepositoryManager ArtifactRepositoryManager => _artifactRepositoryManager;
+
+	    public DeploymentLoadContexts DeploymentLoadContexts => _deploymentLoadContexts;
 
 	    public IObjectCopier ObjectCopier => _objectCopier;
 

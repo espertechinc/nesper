@@ -9,6 +9,7 @@
 using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.util;
 using com.espertech.esper.common.@internal.collection;
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.compat;
 
 namespace com.espertech.esper.common.@internal.epl.classprovided.core
@@ -26,6 +27,21 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.core
 
             return new ClassProvidedImportTypeResolver(
                 artifactRepository,
+                parentTypeResolver,
+                classProvidedPathRegistry);
+        }
+
+        public static TypeResolver GetClassLoader(
+            ModuleLoadContext loadContext,
+            TypeResolver parentTypeResolver,
+            PathRegistry<string, ClassProvided> classProvidedPathRegistry)
+        {
+            if (classProvidedPathRegistry.IsEmpty()) {
+                return new ArtifactTypeResolver(loadContext, parentTypeResolver);
+            }
+
+            return new ClassProvidedImportTypeResolver(
+                loadContext,
                 parentTypeResolver,
                 classProvidedPathRegistry);
         }

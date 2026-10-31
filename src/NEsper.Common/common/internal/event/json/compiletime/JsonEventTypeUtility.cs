@@ -724,6 +724,12 @@ namespace com.espertech.esper.common.@internal.@event.json.compiletime
             }
 
             typeResolver.Add(
+                jsonEventType.Detail.DelegateClassName,
+                jsonEventType.DelegateType,
+                optionalDeploymentId,
+                allowDuplicate);
+
+            typeResolver.Add(
                 jsonEventType.Detail.DeserializerClassName,
                 jsonEventType.DeserializerType,
                 optionalDeploymentId,

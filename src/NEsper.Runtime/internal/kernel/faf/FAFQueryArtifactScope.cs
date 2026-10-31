@@ -7,47 +7,51 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.@internal.context.module;
+using com.espertech.esper.runtime.@internal.kernel.service;
 
 namespace com.espertech.esper.runtime.@internal.kernel.faf
 {
     /// <summary>
-    /// The artifacts of one fire-and-forget query, held in a repository of the query's own so that its assemblies
-    /// load into a load context that is unloaded with the query, rather than into the default one.  A query that is
-    /// executed once is released after execution; a prepared query is released when closed, or when it is collected.
+    /// The load context of one fire-and-forget query, so that its assemblies load into a context that is unloaded with
+    /// the query, rather than into the default one.  A query that is executed once is released after execution; a
+    /// prepared query is released when closed, or when it is collected.  The query does not know which deployments it
+    /// depends on, so references to their assemblies bind through the runtime's deployment load contexts.
     /// </summary>
     public class FAFQueryArtifactScope : IDisposable
     {
-        private IArtifactRepository _artifactRepository;
-        private readonly IList<ICompileArtifact> _artifacts;
+        private ModuleLoadContext _loadContext;
 
         public FAFQueryArtifactScope(
             EPCompiled compiled,
-            IArtifactRepositoryManager artifactRepositoryManager)
+            DeploymentLoadContexts deploymentLoadContexts)
         {
-            _artifactRepository = artifactRepositoryManager.CreateArtifactRepository("faf-" + Guid.NewGuid());
-            _artifacts = compiled.Artifacts.Select(source => _artifactRepository.Deploy(source)).ToList();
-            Compiled = new EPCompiled(_artifactRepository, _artifacts, compiled.Manifest);
+            Compiled = compiled;
+            _loadContext = new ModuleLoadContext(
+                "faf-" + Guid.NewGuid(),
+                compiled.CompiledAssemblies,
+                deploymentLoadContexts.Resolve);
         }
 
         /// <summary>
-        /// The query, with its artifacts in the query's own repository.
+        /// The query.
         /// </summary>
         public EPCompiled Compiled { get; }
+
+        /// <summary>
+        /// The query's load context.
+        /// </summary>
+        public ModuleLoadContext LoadContext => _loadContext;
 
         /// <summary>
         /// Loads the assemblies that have not been loaded yet; once the scope is disposed no more can be loaded.
         /// </summary>
         public void MaterializeAll()
         {
-            foreach (var artifact in _artifacts.OfType<IRuntimeArtifact>()) {
-                _ = artifact.Assembly;
-            }
+            _loadContext?.LoadAll();
         }
 
         public void Dispose()
@@ -63,7 +67,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.faf
 
         private void Release()
         {
-            Interlocked.Exchange(ref _artifactRepository, null)?.Dispose();
+            Interlocked.Exchange(ref _loadContext, null)?.Dispose();
         }
     }
 } // end of namespace

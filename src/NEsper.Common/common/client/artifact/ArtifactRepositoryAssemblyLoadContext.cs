@@ -2,6 +2,7 @@
 using System.IO;
 
 using com.espertech.esper.common.client.util;
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.compat;
 using com.espertech.esper.compat.function;
 using com.espertech.esper.compat.logging;
@@ -38,25 +39,6 @@ namespace com.espertech.esper.common.client.artifact
                 this,
                 assemblyResolver,
                 "default-artifact-repository-assembly-load-context",
-                true);
-            _typeResolver = new ArtifactTypeResolver(this, parentTypeResolver);
-        }
-
-        /// <summary>
-        /// Constructs an artifact repository with a given load context name.
-        /// </summary>
-        /// <param name="deploymentId"></param>
-        /// <param name="parentTypeResolver"></param>
-        /// <param name="assemblyResolver"></param>
-        public ArtifactRepositoryAssemblyLoadContext(
-            string deploymentId,
-            TypeResolver parentTypeResolver,
-            AssemblyResolver assemblyResolver)
-        {
-            _assemblyLoadContext = CreateAssemblyLoadContext(
-                this,
-                assemblyResolver,
-                "artifact-repository-assembly-load-context-" + deploymentId,
                 true);
             _typeResolver = new ArtifactTypeResolver(this, parentTypeResolver);
         }
@@ -108,24 +90,7 @@ namespace com.espertech.esper.common.client.artifact
 
             protected override Assembly Load(AssemblyName assemblyName)
             {
-                var name = assemblyName.Name;
-                var foundInDefault = false;
-                Assembly nonDefaultMatch = null;
-
-                foreach (var a in AppDomain.CurrentDomain.GetAssemblies()) {
-                    if (a.GetName().Name != name) continue;
-                    var alc = GetLoadContext(a);
-                    if (alc == Default) {
-                        foundInDefault = true;
-                    } else if (alc != this) {
-                        nonDefaultMatch = a;
-                    }
-                }
-
-                // Return the non-Default copy only when both exist (split-load scenario).
-                // If the assembly is only in Default, return null so the Default fallback
-                // handles it normally (framework assemblies, etc.).
-                return foundInDefault ? nonDefaultMatch : null;
+                return ModuleLoadContext.FindSplitLoadCopy(this, assemblyName.Name);
             }
         }
 

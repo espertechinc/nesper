@@ -37,13 +37,6 @@ namespace com.espertech.esper.common.client.artifact
         IRuntimeArtifact Resolve(string artifactId);
 
         /// <summary>
-        /// Takes a compile artifact and deploys it.
-        /// </summary>
-        /// <param name="source"></param>
-        /// <returns></returns>
-        ICompileArtifact Deploy(ICompileArtifact source);
-
-        /// <summary>
         /// Returns an enumeration of all metadata references.
         /// </summary>
         IEnumerable<MetadataReference> AllMetadataReferences { get; }

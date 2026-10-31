@@ -1,0 +1,172 @@
+///////////////////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2006-2024 Esper Team. All rights reserved.                           /
+// http://esper.codehaus.org                                                          /
+// ---------------------------------------------------------------------------------- /
+// The software in this package is published under the terms of the GPL license       /
+// a copy of which has been included with this distribution in the license.txt file.  /
+///////////////////////////////////////////////////////////////////////////////////////
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+
+using com.espertech.esper.common.client;
+using com.espertech.esper.common.@internal.context.module;
+using com.espertech.esper.compat;
+
+namespace com.espertech.esper.runtime.@internal.kernel.service
+{
+    /// <summary>
+    /// The load contexts of a runtime's deployments, by deployment id.  A deployment's context is created when it is
+    /// deployed (or recovered, or rolled out) and disposed when it is undeployed, when deploying it fails, or when the
+    /// runtime is destroyed.
+    /// </summary>
+    public class DeploymentLoadContexts : IDisposable
+    {
+        private readonly IDictionary<string, ModuleLoadContext> _contexts = new Dictionary<string, ModuleLoadContext>();
+
+        /// <summary>
+        /// Binds a reference that no deployment holds.
+        /// </summary>
+        private readonly AssemblyResolver _fallback;
+
+        /// <summary>
+        /// The compiled module of each deployment, held while it is deployed.  Compiles against the runtime path take
+        /// their metadata references from the default artifact repository, which holds registered artifacts only weakly.
+        /// </summary>
+        private readonly IDictionary<string, EPCompiled> _compileds = new Dictionary<string, EPCompiled>();
+
+        /// <summary>
+        /// Constructor.
+        /// </summary>
+        /// <param name="fallback">binds a reference that neither a deployment's own context, its dependencies nor the
+        /// default context can bind; may be null</param>
+        public DeploymentLoadContexts(AssemblyResolver fallback)
+        {
+            _fallback = fallback;
+        }
+
+        /// <summary>
+        /// Creates the load context of a deployment.
+        /// </summary>
+        /// <param name="deploymentId">deployment id</param>
+        /// <param name="compiled">the deployment's compiled module</param>
+        /// <returns>load context</returns>
+        public ModuleLoadContext Create(
+            string deploymentId,
+            EPCompiled compiled)
+        {
+            var context = new ModuleLoadContext(deploymentId, compiled.CompiledAssemblies, _fallback);
+            lock (_contexts) {
+                if (_contexts.ContainsKey(deploymentId)) {
+                    context.Dispose();
+                    throw new IllegalStateException("Deployment '" + deploymentId + "' already has a load context");
+                }
+
+                _contexts[deploymentId] = context;
+                _compileds[deploymentId] = compiled;
+            }
+
+            return context;
+        }
+
+        /// <summary>
+        /// Returns the load context of a deployment.
+        /// </summary>
+        /// <param name="deploymentId">deployment id</param>
+        /// <returns>load context</returns>
+        public ModuleLoadContext Get(string deploymentId)
+        {
+            lock (_contexts) {
+                if (!_contexts.TryGetValue(deploymentId, out var context)) {
+                    throw new IllegalStateException("Deployment '" + deploymentId + "' has no load context");
+                }
+
+                return context;
+            }
+        }
+
+        /// <summary>
+        /// Makes the contexts of a deployment's dependencies parents of its own context, so that references to their
+        /// assemblies bind to the copies they have loaded.
+        /// </summary>
+        /// <param name="deploymentId">deployment id</param>
+        /// <param name="deploymentIdDependencies">the deployment ids it depends on</param>
+        public void AddDependencies(
+            string deploymentId,
+            IEnumerable<string> deploymentIdDependencies)
+        {
+            lock (_contexts) {
+                if (!_contexts.TryGetValue(deploymentId, out var context)) {
+                    return;
+                }
+
+                foreach (var dependency in deploymentIdDependencies) {
+                    if (_contexts.TryGetValue(dependency, out var parent)) {
+                        context.AddParent(parent);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Binds a reference to an assembly of a deployment, for an owner (a fire-and-forget query) that does not know
+        /// which deployments it depends on.  A copy that is already loaded is preferred; a reference that no
+        /// deployment holds goes to the fallback.
+        /// </summary>
+        /// <param name="assemblyName">assembly name</param>
+        /// <returns>assembly, or null if it cannot be bound</returns>
+        public Assembly Resolve(AssemblyName assemblyName)
+        {
+            var name = assemblyName.Name;
+            if (name == null) {
+                return null;
+            }
+
+            List<ModuleLoadContext> candidates;
+            lock (_contexts) {
+                candidates = _contexts.Values.Where(_ => _.Contains(name)).ToList();
+            }
+
+            var context = candidates.FirstOrDefault(_ => _.IsLoaded(name)) ?? candidates.FirstOrDefault();
+            return context?.Load(name) ?? _fallback?.Invoke(assemblyName);
+        }
+
+        /// <summary>
+        /// Removes and unloads the load context of a deployment, if it has one.
+        /// </summary>
+        /// <param name="deploymentId">deployment id</param>
+        public void Remove(string deploymentId)
+        {
+            ModuleLoadContext context;
+            lock (_contexts) {
+                if (!_contexts.TryGetValue(deploymentId, out context)) {
+                    return;
+                }
+
+                _contexts.Remove(deploymentId);
+                _compileds.Remove(deploymentId);
+            }
+
+            context.Dispose();
+        }
+
+        /// <summary>
+        /// Unloads the load contexts of all deployments.
+        /// </summary>
+        public void Dispose()
+        {
+            List<ModuleLoadContext> contexts;
+            lock (_contexts) {
+                contexts = _contexts.Values.ToList();
+                _contexts.Clear();
+                _compileds.Clear();
+            }
+
+            foreach (var context in contexts) {
+                context.Dispose();
+            }
+        }
+    }
+} // end of namespace

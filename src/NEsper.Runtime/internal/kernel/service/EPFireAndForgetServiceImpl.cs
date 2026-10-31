@@ -49,9 +49,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
         public EPFireAndForgetPreparedQuery PrepareQuery(EPCompiled compiled)
         {
-            var artifactScope = new FAFQueryArtifactScope(compiled, _services.ArtifactRepositoryManager);
+            var artifactScope = new FAFQueryArtifactScope(compiled, _services.DeploymentLoadContexts);
             try {
-                var fafProvider = EPRuntimeHelperFAF.QueryMethod(artifactScope.Compiled, _services);
+                var fafProvider = EPRuntimeHelperFAF.QueryMethod(artifactScope.Compiled, artifactScope.LoadContext, _services);
                 var queryMethodProvider = fafProvider.QueryMethodProvider;
                 EPRuntimeHelperFAF.ValidateSubstitutionParams(queryMethodProvider);
                 var queryMethod = queryMethodProvider.QueryMethod;
@@ -67,9 +67,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
         public EPFireAndForgetPreparedQueryParameterized PrepareQueryWithParameters(EPCompiled compiled)
         {
-            var artifactScope = new FAFQueryArtifactScope(compiled, _services.ArtifactRepositoryManager);
+            var artifactScope = new FAFQueryArtifactScope(compiled, _services.DeploymentLoadContexts);
             try {
-                var fafProvider = EPRuntimeHelperFAF.QueryMethod(artifactScope.Compiled, _services);
+                var fafProvider = EPRuntimeHelperFAF.QueryMethod(artifactScope.Compiled, artifactScope.LoadContext, _services);
                 var queryMethodProvider = fafProvider.QueryMethodProvider;
                 var queryMethod = queryMethodProvider.QueryMethod;
                 var prepared =
@@ -125,8 +125,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             EPCompiled compiled,
             ContextPartitionSelector[] contextPartitionSelectors)
         {
-            using var artifactScope = new FAFQueryArtifactScope(compiled, _services.ArtifactRepositoryManager);
-            var fafProvider = EPRuntimeHelperFAF.QueryMethod(artifactScope.Compiled, _services);
+            using var artifactScope = new FAFQueryArtifactScope(compiled, _services.DeploymentLoadContexts);
+            var fafProvider = EPRuntimeHelperFAF.QueryMethod(artifactScope.Compiled, artifactScope.LoadContext, _services);
             var queryMethodProvider = fafProvider.QueryMethodProvider;
             EPRuntimeHelperFAF.ValidateSubstitutionParams(queryMethodProvider);
             var queryMethod = queryMethodProvider.QueryMethod;
