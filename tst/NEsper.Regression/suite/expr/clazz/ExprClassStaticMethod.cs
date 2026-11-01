@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using com.espertech.esper.common.@internal.support;
 using com.espertech.esper.compat;
 using com.espertech.esper.compat.collections;
+using com.espertech.esper.compiler.client;
 using com.espertech.esper.compiler.client.option;
 using com.espertech.esper.regressionlib.framework;
 
@@ -404,13 +405,43 @@ namespace com.espertech.esper.regressionlib.suite.expr.clazz
                         .Replace("${REPLACE}", "parameter+1")
                         .Replace("${NAMESPACE}", ns2));
 
-                var path = new RegressionPath();
-                path.Add(compiledReturnZero);
+                // Binding is strict: a query binds to the class it was compiled against, never to a different class
+                // deployed later.
+                var pathReturnZero = new RegressionPath();
+                pathReturnZero.Add(compiledReturnZero);
+                var pathReturnPlusOne = new RegressionPath();
+                pathReturnPlusOne.Add(compiledReturnPlusOne);
+                env.Deploy(compiledReturnPlusOne);
 
+                // A query compiled against the return-zero class does not deploy next to the return-plus-one class.
+                var compiledQueryReturnZero = env.Compile(
+                    $"@Name('s0') select {ns1}.MyClass.DoIt(IntPrimitive) as c0 from SupportBean;\n",
+                    pathReturnZero);
+                SupportMessageAssertUtil.TryInvalidDeployCause(
+                    env,
+                    compiledQueryReturnZero,
+                    $"Required dependency application-inlined class '{ns1}.MyClass' cannot be found");
+
+                // A query cannot use a class that is not on its path.
+                // TODO: the compile fails in Roslyn (CS0246) because EPL validation finds the class through the
+                // import service's by-name lookup over the default repository.  Once that is closed, assert the EPL
+                // validation message instead.
+                try {
+                    var args = new CompilerArguments(env.Configuration);
+                    args.Path.Add(compiledReturnZero);
+                    env.Compiler.Compile(
+                        $"@Name('s0') select {ns2}.MyClass.DoIt(IntPrimitive) as c0 from SupportBean;\n",
+                        args);
+                    Assert.Fail("Expected compiling against a class not on the path to fail");
+                }
+                catch (EPCompileException) {
+                    // expected
+                }
+
+                // Compiled against the deployed class, the query runs it.
                 var compiledQuery = env.Compile(
                     $"@Name('s0') select {ns2}.MyClass.DoIt(IntPrimitive) as c0 from SupportBean;\n",
-                    path);
-                env.Deploy(compiledReturnPlusOne);
+                    pathReturnPlusOne);
                 env.Deploy(compiledQuery).AddListener("s0");
 
                 SendSBAssert(env, "E1", 10, 11);

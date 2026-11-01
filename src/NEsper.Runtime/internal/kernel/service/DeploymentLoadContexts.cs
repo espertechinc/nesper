@@ -32,8 +32,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         private readonly AssemblyResolver _fallback;
 
         /// <summary>
-        /// The compiled module of each deployment, held while it is deployed.  Compiles against the runtime path take
-        /// their metadata references from the default artifact repository, which holds registered artifacts only weakly.
+        /// The compiled module of each deployment, held while it is deployed.  Compiles against the runtime path
+        /// reference its assemblies (<see cref="CompiledAssemblies"/>).
         /// </summary>
         private readonly IDictionary<string, EPCompiled> _compileds = new Dictionary<string, EPCompiled>();
 
@@ -131,6 +131,17 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
             var context = candidates.FirstOrDefault(_ => _.IsLoaded(name)) ?? candidates.FirstOrDefault();
             return context?.Load(name) ?? _fallback?.Invoke(assemblyName);
+        }
+
+        /// <summary>
+        /// Returns a snapshot of the compiled assemblies of all deployments, for compiles against the runtime path.
+        /// </summary>
+        public IReadOnlyList<CompiledAssembly> CompiledAssemblies {
+            get {
+                lock (_contexts) {
+                    return _compileds.Values.SelectMany(_ => _.CompiledAssemblies).ToList();
+                }
+            }
         }
 
         /// <summary>

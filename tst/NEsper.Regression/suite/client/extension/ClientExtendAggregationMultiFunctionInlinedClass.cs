@@ -17,7 +17,6 @@ using com.espertech.esper.compat.collections;
 using com.espertech.esper.regressionlib.framework;
 using com.espertech.esper.regressionlib.support.client;
 using com.espertech.esper.regressionlib.support.util;
-using com.espertech.esper.runtime.client;
 using com.espertech.esper.runtime.client.util;
 
 using NUnit.Framework;
@@ -443,32 +442,36 @@ namespace com.espertech.esper.regressionlib.suite.client.extension
                 var compiledTableStale = env.Compile(epl, stalePath);
 
                 // Deploy a different compile of the class.
-                env.CompileDeploy(eplCreateInlined);
+                var path = new RegressionPath();
+                env.CompileDeploy(eplCreateInlined, path);
 
                 // Binding is strict: the table was built against the other compile, so its deploy is refused
                 // rather than bound by name to the deployed class.  This differs from Esper on purpose.
-                try {
-                    env.Runtime.DeploymentService.Deploy(compiledTableStale);
-                    Assert.Fail("Expected deploy against a different compile of the class to fail");
-                }
-                catch (EPDeployException ex) {
-                    AssertCauseMessageContains(ex, "compiled against a different compile of a module on its path");
-                }
+                SupportMessageAssertUtil.TryInvalidDeployCause(
+                    env,
+                    compiledTableStale,
+                    "compiled against a different compile of a module on its path");
+
+                // Recompiled against the deployed class, the table deploys.  The stale compile is still alive; a
+                // compile references only its own path, so it does not see the stale class.
+                env.CompileDeploy(epl, path);
+                AssertTrie(env, ns);
+                env.Undeploy(env.DeploymentId("table"));
+
+                // The same, compiling against the runtime path.
+                env.Deploy(env.CompileWRuntimePath(epl));
+                AssertTrie(env, ns);
 
                 env.UndeployAll();
 
-                // TODO: recompile the table against
-                // the deployed class and assert it deploys and works.  Today that recompile fails with CS0433
-                // ("TrieAggForge exists in both ..."): compile-time references are every live artifact of any
-                // compile, so the stale compile above is referenced too.  Until then, check the table deploys
-                // and works next to the compile it was built against, in a fresh namespace.
-                ns = NamespaceGenerator.Create();
-                eplCreateInlined = "@name('clazz') @public create " +
-                                   INLINEDCLASS_PREFIXMAP.Replace("${NAMESPACE}", ns) + ";\n";
-                var path = new RegressionPath();
-                env.CompileDeploy(eplCreateInlined, path);
-                env.CompileDeploy(epl, path);
+                // keep the stale compiles alive throughout, so the recompiles above prove they are not referenced
+                GC.KeepAlive(stalePath);
+            }
 
+            private static void AssertTrie(
+                RegressionEnvironment env,
+                string ns)
+            {
                 MakeSendPerson(env, "Andreas", "P1");
                 MakeSendPerson(env, "Andras", "P2");
                 MakeSendPerson(env, "Andras", "P3");
@@ -488,21 +491,6 @@ namespace com.espertech.esper.regressionlib.suite.client.extension
                     "clazz",
                     EPObjectType.CLASSPROVIDED,
                     $"{ns}.TrieAggForge");
-
-                env.UndeployAll();
-            }
-
-            private static void AssertCauseMessageContains(
-                Exception ex,
-                string expected)
-            {
-                for (var cause = ex; cause != null; cause = cause.InnerException) {
-                    if (cause.Message.Contains(expected)) {
-                        return;
-                    }
-                }
-
-                Assert.Fail("No exception in the chain contains '" + expected + "': " + ex);
             }
         }
 

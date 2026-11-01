@@ -183,6 +183,31 @@ namespace com.espertech.esper.regressionlib.framework
             }
         }
 
+        /// <summary>
+        /// Asserts that deploying fails and that the message of the exception or of one of its causes contains the
+        /// expected text; for failures that surface while loading an assembly, where the deploy exception wraps the
+        /// load exception.
+        /// </summary>
+        public static void TryInvalidDeployCause(
+            RegressionEnvironment env,
+            EPCompiled unit,
+            string expected)
+        {
+            try {
+                env.Runtime.DeploymentService.Deploy(unit);
+                Assert.Fail("Expected deploy to fail with '" + expected + "'");
+            }
+            catch (EPDeployException ex) {
+                for (Exception cause = ex; cause != null; cause = cause.InnerException) {
+                    if (cause.Message.Contains(expected)) {
+                        return;
+                    }
+                }
+
+                Assert.Fail("No exception in the chain contains '" + expected + "': " + ex);
+            }
+        }
+
         public static void TryInvalidDeploy(
             RegressionEnvironment env,
             RegressionPath path,

@@ -459,7 +459,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                     services.ScriptPathRegistry.Copy(),
                     services.ClassProvidedPathRegistry.Copy(),
                     eventTypes,
-                    variables);
+                    variables,
+                    services.DeploymentLoadContexts.CompiledAssemblies);
             }
         }
 

@@ -61,6 +61,7 @@ namespace com.espertech.esper.common.@internal.compile.stage3
             IArtifactRepository artifactRepository,
             MetadataReferenceResolver metadataReferenceResolver,
             MetadataReferenceProvider metadataReferenceProvider,
+            CompileReferences compileReferences,
             TypeResolverProvider typeResolverProvider,
             IResourceManager resourceManager,
             ClassProvidedCompileTimeRegistry classProvidedCompileTimeRegistry,
@@ -116,6 +117,7 @@ namespace com.espertech.esper.common.@internal.compile.stage3
             ArtifactRepository = artifactRepository;
             MetadataReferenceResolver = metadataReferenceResolver;
             MetadataReferenceProvider = metadataReferenceProvider;
+            CompileReferences = compileReferences;
             ClassProvidedCompileTimeRegistry = classProvidedCompileTimeRegistry;
             ClassProvidedCompileTimeResolver = classProvidedCompileTimeResolver;
             ContextCompileTimeRegistry = contextCompileTimeRegistry;
@@ -168,6 +170,7 @@ namespace com.espertech.esper.common.@internal.compile.stage3
             ArtifactRepository = null;
             MetadataReferenceResolver = null;
             MetadataReferenceProvider = null;
+            CompileReferences = null;
             ContextCompileTimeRegistry = null;
             ContextCompileTimeResolver = null;
             BeanEventTypeStemService = null;
@@ -223,6 +226,11 @@ namespace com.espertech.esper.common.@internal.compile.stage3
         public MetadataReferenceResolver MetadataReferenceResolver { get; }
 
         public MetadataReferenceProvider MetadataReferenceProvider { get; }
+
+        /// <summary>
+        /// The compiled assemblies this compile may reference: its path and what it has produced so far.
+        /// </summary>
+        public CompileReferences CompileReferences { get; }
 
         public ContextCompileTimeRegistry ContextCompileTimeRegistry { get; }
 

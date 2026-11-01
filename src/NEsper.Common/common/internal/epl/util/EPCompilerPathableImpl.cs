@@ -6,6 +6,9 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
+using System;
+using System.Collections.Generic;
+
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.collection;
 using com.espertech.esper.common.@internal.compile.stage1.spec;
@@ -48,8 +51,10 @@ namespace com.espertech.esper.common.@internal.epl.util
             PathRegistry<NameAndParamNum, ExpressionScriptProvided> scriptPathRegistry,
             PathRegistry<string, ClassProvided> classProvidedPathRegistry,
             EventTypeRepositoryImpl eventTypePreconfigured,
-            VariableRepositoryPreconfigured variablePreconfigured)
+            VariableRepositoryPreconfigured variablePreconfigured,
+            IReadOnlyList<CompiledAssembly> compiledAssemblies)
         {
+            CompiledAssemblies = compiledAssemblies ?? Array.Empty<CompiledAssembly>();
             VariablePathRegistry = variablePathRegistry;
             EventTypePathRegistry = eventTypePathRegistry;
             ExprDeclaredPathRegistry = exprDeclaredPathRegistry;
@@ -84,5 +89,11 @@ namespace com.espertech.esper.common.@internal.epl.util
         public VariableRepositoryPreconfigured VariablePreconfigured { get; }
 
         public string OptionalModuleName { get; }
+
+        /// <summary>
+        /// The compiled assemblies behind the path: for a runtime path, those of its deployments.  Compiles against
+        /// the path reference these.  Empty for a path-cache entry, whose compiled module is itself on the path.
+        /// </summary>
+        public IReadOnlyList<CompiledAssembly> CompiledAssemblies { get; } = Array.Empty<CompiledAssembly>();
     }
 } // end of namespace

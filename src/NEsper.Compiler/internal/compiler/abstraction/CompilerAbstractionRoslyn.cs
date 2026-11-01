@@ -42,17 +42,20 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 
 			var configuration = context.Services.Configuration.Compiler;
 			var repository = context.ArtifactRepository;
+			var references = context.Services.CompileReferences;
 			var compiler = new RoslynCompiler(
 					context.MetadataReferenceResolver,
 					() => context.CoreAssemblies)
-				.WithMetaDataReferences(repository.AllMetadataReferences)
+				.WithMetaDataReferences(references.MetadataReferences)
 				.WithMetaDataReferences(context.MetadataReferenceProvider?.Invoke())
 				.WithDebugOptimization(configuration.IsDebugOptimization)
 				.WithCodeLogging(configuration.Logging.IsEnableCode)
 				.WithCodeAuditDirectory(configuration.Logging.AuditDirectory)
 				.WithSources(sourceList);
 
-			return repository.Register(compiler.Compile());
+			var artifact = repository.Register(compiler.Compile());
+			references.Add(artifact.Compiled);
+			return artifact;
 		}
 
 		public CompilerAbstractionCompileSourcesResult CompileSources(
@@ -73,10 +76,11 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 
 			var configuration = context.Services.Configuration.Compiler;
 			var repository = context.ArtifactRepository;
+			var references = context.Services.CompileReferences;
 			var compiler = new RoslynCompiler(
 					context.MetadataReferenceResolver,
 					() => context.CoreAssemblies)
-				.WithMetaDataReferences(repository.AllMetadataReferences)
+				.WithMetaDataReferences(references.MetadataReferences)
 				.WithMetaDataReferences(context.MetadataReferenceProvider?.Invoke())
 				.WithDebugOptimization(configuration.IsDebugOptimization)
 				.WithCodeLogging(configuration.Logging.IsEnableCode)
@@ -84,6 +88,7 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 				.WithSources(sourceList);
 
 			var artifact = repository.Register(compiler.Compile());
+			references.Add(artifact.Compiled);
 			state.Add(new IArtifact[] { artifact });
 
 			// invoke the compile result consumer if one has been provided

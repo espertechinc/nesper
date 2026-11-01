@@ -106,9 +106,10 @@ namespace com.espertech.esper.compiler.@internal.util
             var services = request.ModuleCompileTimeServices;
             var configuration = services.Configuration;
             var repository = services.ArtifactRepository;
+            var references = services.CompileReferences;
 
             var compiler = new RoslynCompiler(services.MetadataReferenceResolver,GetCoreAssemblies)
-                .WithMetaDataReferences(repository.AllMetadataReferences)
+                .WithMetaDataReferences(references.MetadataReferences)
                 .WithMetaDataReferences(services.MetadataReferenceProvider?.Invoke())
                 .WithDebugOptimization(configuration.Compiler.IsDebugOptimization)
                 .WithCodeLogging(configuration.Compiler.Logging.IsEnableCode)
@@ -118,7 +119,9 @@ namespace com.espertech.esper.compiler.@internal.util
                         .Select(_ => new RoslynCompiler.SourceBasic(_.ClassName, _.Code))
                         .ToList<RoslynCompiler.Source>());
 
-            return repository.Register(compiler.Compile());
+            var artifact = repository.Register(compiler.Compile());
+            references.Add(artifact.Compiled);
+            return artifact;
         }
 
         private static IEnumerable<Assembly> GetCoreAssemblies()

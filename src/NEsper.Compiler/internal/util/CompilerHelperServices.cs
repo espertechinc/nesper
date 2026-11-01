@@ -151,10 +151,18 @@ namespace com.espertech.esper.compiler.@internal.util
 			var pathClassProvided =
 				new PathRegistry<string, ClassProvided>(PathRegistryObjectType.CLASSPROVIDED);
 
+			// what Roslyn may reference: the path's compiled modules and the deployments behind a runtime path;
+			// assemblies this compile produces are added as they are compiled
+			var compileReferences = new CompileReferences();
+			foreach (var unit in path.Compileds) {
+				compileReferences.AddAll(unit.CompiledAssemblies);
+			}
+
 			// add runtime-path which is the information an existing runtime may have
 			if (path.CompilerPathables != null) {
 				foreach (var pathable in path.CompilerPathables) {
 					var impl = (EPCompilerPathableImpl)pathable;
+					compileReferences.AddAll(impl.CompiledAssemblies);
 					pathVariables.MergeFrom(impl.VariablePathRegistry);
 					pathEventTypes.MergeFrom(impl.EventTypePathRegistry);
 					pathExprDeclared.MergeFrom(impl.ExprDeclaredPathRegistry);
@@ -650,6 +658,7 @@ namespace com.espertech.esper.compiler.@internal.util
 				artifactRepository,
 				metadataReferenceResolver,
 				metadataReferenceProvider,
+				compileReferences,
 				typeResolverProvider,
 				resourceManager,
 				classProvidedCompileTimeRegistry,

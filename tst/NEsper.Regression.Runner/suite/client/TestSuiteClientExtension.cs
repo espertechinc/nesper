@@ -467,6 +467,10 @@ namespace com.espertech.esper.regressionrun.suite.client
                 RegressionRunner.Run(_session, ClientExtendAggregationInlinedClass.WithSameModule());
 
             [Test, RunInApplicationDomain]
+            public void WithOtherModule() =>
+                RegressionRunner.Run(_session, ClientExtendAggregationInlinedClass.WithOtherModule());
+
+            [Test, RunInApplicationDomain]
             public void WithFAF() => RegressionRunner.Run(_session, ClientExtendAggregationInlinedClass.WithFAF());
 
             [Test, RunInApplicationDomain]
