@@ -252,11 +252,22 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		    IThreadLocalManager threadLocalManager)
 	    {
 		    _artifactRepositoryManager = artifactRepositoryManager;
-		    // Last resort for a reference no deployment holds: the default repository, which holds the artifacts of
-		    // compiles still in use.  A module compiled against one compile of a path module and deployed next to a
-		    // different compile of it references assemblies only the first compile has.
+		    // A reference no deployment holds.  Binding is strict: a module binds to the exact compile of each
+		    // dependency it was compiled against, so a module deployed next to a different compile of a dependency
+		    // is refused rather than bound to a compile that was never deployed.  The default repository is
+		    // consulted only to tell that case apart from an unknown assembly, so the error can explain it.
 		    _deploymentLoadContexts = new DeploymentLoadContexts(
-			    assemblyName => artifactRepositoryManager.DefaultRepository.Resolve(assemblyName.Name)?.Assembly);
+			    assemblyName => {
+				    if (artifactRepositoryManager.DefaultRepository.Resolve(assemblyName.Name) == null) {
+					    return null;
+				    }
+
+				    throw new EPException(
+					    "Assembly '" + assemblyName.Name + "' is not part of the deployment or of any deployment it " +
+					    "depends on: the module was compiled against a different compile of a module on its path " +
+					    "than the one deployed. Deploy the compile the module was built against, or recompile the " +
+					    "module against the deployed one");
+			    });
 		    _objectCopier = objectCopier;
 		    _lockManager = lockManager;
 		    _readerWriterLockManager = readerWriterLockManager;

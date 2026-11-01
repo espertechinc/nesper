@@ -6,6 +6,7 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -16,6 +17,7 @@ using com.espertech.esper.compat.collections;
 using com.espertech.esper.regressionlib.framework;
 using com.espertech.esper.regressionlib.support.client;
 using com.espertech.esper.regressionlib.support.util;
+using com.espertech.esper.runtime.client;
 using com.espertech.esper.runtime.client.util;
 
 using NUnit.Framework;
@@ -431,16 +433,41 @@ namespace com.espertech.esper.regressionlib.suite.client.extension
                 var ns = NamespaceGenerator.Create();
                 var prefix = INLINEDCLASS_PREFIXMAP.Replace("${NAMESPACE}", ns);
                 var eplCreateInlined = "@name('clazz') @public create " + prefix + ";\n";
-                var path = new RegressionPath();
-                env.Compile(eplCreateInlined, path);
-
                 var epl = "@public @buseventtype create schema PersonEvent(name string, Id string);" +
                           "@name('table') create table TableWithTrie(nameTrie trieState(string));\n" +
                           "into table TableWithTrie select trieEnter(name) as nameTrie from PersonEvent;\n";
-                var compiledTable = env.Compile(epl, path);
 
+                // Compile the table against a compile of the class that is never deployed.
+                var stalePath = new RegressionPath();
+                env.Compile(eplCreateInlined, stalePath);
+                var compiledTableStale = env.Compile(epl, stalePath);
+
+                // Deploy a different compile of the class.
                 env.CompileDeploy(eplCreateInlined);
-                env.Deploy(compiledTable);
+
+                // Binding is strict: the table was built against the other compile, so its deploy is refused
+                // rather than bound by name to the deployed class.  This differs from Esper on purpose.
+                try {
+                    env.Runtime.DeploymentService.Deploy(compiledTableStale);
+                    Assert.Fail("Expected deploy against a different compile of the class to fail");
+                }
+                catch (EPDeployException ex) {
+                    AssertCauseMessageContains(ex, "compiled against a different compile of a module on its path");
+                }
+
+                env.UndeployAll();
+
+                // TODO: recompile the table against
+                // the deployed class and assert it deploys and works.  Today that recompile fails with CS0433
+                // ("TrieAggForge exists in both ..."): compile-time references are every live artifact of any
+                // compile, so the stale compile above is referenced too.  Until then, check the table deploys
+                // and works next to the compile it was built against, in a fresh namespace.
+                ns = NamespaceGenerator.Create();
+                eplCreateInlined = "@name('clazz') @public create " +
+                                   INLINEDCLASS_PREFIXMAP.Replace("${NAMESPACE}", ns) + ";\n";
+                var path = new RegressionPath();
+                env.CompileDeploy(eplCreateInlined, path);
+                env.CompileDeploy(epl, path);
 
                 MakeSendPerson(env, "Andreas", "P1");
                 MakeSendPerson(env, "Andras", "P2");
@@ -463,6 +490,19 @@ namespace com.espertech.esper.regressionlib.suite.client.extension
                     $"{ns}.TrieAggForge");
 
                 env.UndeployAll();
+            }
+
+            private static void AssertCauseMessageContains(
+                Exception ex,
+                string expected)
+            {
+                for (var cause = ex; cause != null; cause = cause.InnerException) {
+                    if (cause.Message.Contains(expected)) {
+                        return;
+                    }
+                }
+
+                Assert.Fail("No exception in the chain contains '" + expected + "': " + ex);
             }
         }
 
