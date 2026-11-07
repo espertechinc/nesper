@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.compat.function;
 
 using Microsoft.CodeAnalysis;
@@ -16,9 +17,26 @@ namespace com.espertech.esper.common.client.artifact
     {
         private Assembly _assembly;
 
+        private readonly ModuleLoadContext _loadContext;
+
         public DefaultArtifact(CompiledAssembly compiled)
         {
             Compiled = compiled;
+        }
+
+        /// <summary>
+        /// An artifact whose assembly is loaded into, and held by, the given load context.  The artifact does not
+        /// keep the assembly itself, so it does not keep the context alive once its owner disposes it; asking for
+        /// the assembly after that fails.
+        /// </summary>
+        /// <param name="compiled">the compiled assembly</param>
+        /// <param name="loadContext">the load context that loads it</param>
+        public DefaultArtifact(
+            CompiledAssembly compiled,
+            ModuleLoadContext loadContext)
+        {
+            Compiled = compiled;
+            _loadContext = loadContext;
         }
 
         /// <summary>
@@ -47,6 +65,10 @@ namespace com.espertech.esper.common.client.artifact
         /// </summary>
         public bool HasMaterializedAssembly {
             get {
+                if (_loadContext != null) {
+                    return _loadContext.IsLoaded(Compiled.Name);
+                }
+
                 lock (this) {
                     return _assembly != null;
                 }
@@ -59,6 +81,10 @@ namespace com.espertech.esper.common.client.artifact
 
         public Assembly Assembly {
             get {
+                if (_loadContext != null) {
+                    return _loadContext.Load(Compiled);
+                }
+
                 lock (this) {
                     if (_assembly == null) {
                         _assembly = AssemblySupplier.Invoke();

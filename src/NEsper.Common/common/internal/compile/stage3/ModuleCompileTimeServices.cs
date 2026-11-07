@@ -8,6 +8,7 @@
 
 using System.Threading;
 
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.configuration;
 using com.espertech.esper.common.@internal.compile.compiler;
@@ -51,6 +52,8 @@ namespace com.espertech.esper.common.@internal.compile.stage3
     {
         private static long _generation = 0L;
 
+        private bool _isLoadContextTransferred;
+
         public ModuleCompileTimeServices(
             IObjectCopier objectCopier,
             IThreadLocalManager threadLocalManager,
@@ -58,7 +61,7 @@ namespace com.espertech.esper.common.@internal.compile.stage3
             CompilerAbstraction compilerAbstraction,
             CompilerServices compilerServices,
             Configuration configuration,
-            IArtifactRepository artifactRepository,
+            ModuleLoadContext loadContext,
             MetadataReferenceResolver metadataReferenceResolver,
             MetadataReferenceProvider metadataReferenceProvider,
             CompileReferences compileReferences,
@@ -114,7 +117,7 @@ namespace com.espertech.esper.common.@internal.compile.stage3
             ResourceManager = resourceManager;
             CompilerServices = compilerServices;
             Configuration = configuration;
-            ArtifactRepository = artifactRepository;
+            LoadContext = loadContext;
             MetadataReferenceResolver = metadataReferenceResolver;
             MetadataReferenceProvider = metadataReferenceProvider;
             CompileReferences = compileReferences;
@@ -167,7 +170,7 @@ namespace com.espertech.esper.common.@internal.compile.stage3
             ResourceManager = null;
             CompilerServices = null;
             Configuration = null;
-            ArtifactRepository = null;
+            LoadContext = null;
             MetadataReferenceResolver = null;
             MetadataReferenceProvider = null;
             CompileReferences = null;
@@ -221,7 +224,47 @@ namespace com.espertech.esper.common.@internal.compile.stage3
 
         public Configuration Configuration { get; set; }
 
-        public IArtifactRepository ArtifactRepository { get; }
+        /// <summary>
+        /// The compile's own load context.  It holds the assemblies this compile produces, and the path's compiled
+        /// modules unless a path-cache entry holds them; its parents are the contexts of the path-cache entries and of
+        /// the deployments behind a runtime path.  Inlined classes and JSON types are loaded from it while compiling.
+        /// The compile disposes it when it returns, unless a path-cache entry has taken it over.
+        /// </summary>
+        public ModuleLoadContext LoadContext { get; }
+
+        /// <summary>
+        /// Records an assembly this compile has produced: Roslyn may reference it from now on, and the compile's load
+        /// context holds it.
+        /// </summary>
+        /// <param name="compiled">the compiled assembly</param>
+        /// <returns>the artifact for it, which loads it into the compile's load context</returns>
+        public ICompileArtifact AddCompiledAssembly(CompiledAssembly compiled)
+        {
+            CompileReferences.Add(compiled);
+            LoadContext.Add(compiled);
+            return new DefaultArtifact(compiled, LoadContext);
+        }
+
+        /// <summary>
+        /// Hands the compile's load context over to a path-cache entry, which then owns it: the compile no longer
+        /// disposes it.
+        /// </summary>
+        /// <returns>the load context</returns>
+        public ModuleLoadContext TransferLoadContext()
+        {
+            _isLoadContextTransferred = true;
+            return LoadContext;
+        }
+
+        /// <summary>
+        /// Disposes the compile's load context, unless it was handed over to a path-cache entry.
+        /// </summary>
+        public void DisposeLoadContext()
+        {
+            if (!_isLoadContextTransferred) {
+                LoadContext?.Dispose();
+            }
+        }
 
         public MetadataReferenceResolver MetadataReferenceResolver { get; }
 

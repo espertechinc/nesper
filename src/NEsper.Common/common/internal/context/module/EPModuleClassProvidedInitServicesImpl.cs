@@ -6,8 +6,6 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
-using System;
-
 using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.@internal.epl.classprovided.core;
 
@@ -15,38 +13,28 @@ namespace com.espertech.esper.common.@internal.context.module
 {
     public class EPModuleClassProvidedInitServicesImpl : EPModuleClassProvidedInitServices
     {
-        private readonly Func<string, IRuntimeArtifact> _resolveArtifact;
+        private readonly ModuleLoadContext _loadContext;
 
         public ClassProvidedCollector ClassProvidedCollector { get; }
 
-        public EPModuleClassProvidedInitServicesImpl(
-            ClassProvidedCollector classProvidedCollector,
-            IArtifactRepository artifactRepository)
-        {
-            ClassProvidedCollector = classProvidedCollector;
-            _resolveArtifact = artifactRepository.Resolve;
-        }
-
+        /// <summary>
+        /// Constructor.
+        /// </summary>
+        /// <param name="classProvidedCollector">collector</param>
+        /// <param name="loadContext">the load context that holds the module's assemblies: a deployment's, or the
+        /// compile's or path-cache entry's when a path module is initialized at compile time</param>
         public EPModuleClassProvidedInitServicesImpl(
             ClassProvidedCollector classProvidedCollector,
             ModuleLoadContext loadContext)
         {
             ClassProvidedCollector = classProvidedCollector;
-            _resolveArtifact = artifactName => {
-                var compiled = loadContext.Get(artifactName);
-                if (compiled == null) {
-                    return null;
-                }
-
-                return new DefaultArtifact(compiled) {
-                    AssemblySupplier = () => loadContext.Load(compiled)
-                };
-            };
+            _loadContext = loadContext;
         }
 
         public IRuntimeArtifact ResolveArtifact(string artifactName)
         {
-            return _resolveArtifact.Invoke(artifactName);
+            var compiled = _loadContext.Get(artifactName);
+            return compiled == null ? null : new DefaultArtifact(compiled, _loadContext);
         }
     }
 } // end of namespace

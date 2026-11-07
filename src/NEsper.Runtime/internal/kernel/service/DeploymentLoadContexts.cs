@@ -134,6 +134,18 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         }
 
         /// <summary>
+        /// Returns a snapshot of the load contexts of all deployments, for compiles against the runtime path: a
+        /// compile binds references to deployed assemblies through these instead of loading its own copies.
+        /// </summary>
+        public IReadOnlyList<ModuleLoadContext> LoadContexts {
+            get {
+                lock (_contexts) {
+                    return _contexts.Values.ToList();
+                }
+            }
+        }
+
+        /// <summary>
         /// Returns a snapshot of the compiled assemblies of all deployments, for compiles against the runtime path.
         /// </summary>
         public IReadOnlyList<CompiledAssembly> CompiledAssemblies {

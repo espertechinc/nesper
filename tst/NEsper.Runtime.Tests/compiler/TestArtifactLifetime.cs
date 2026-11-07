@@ -66,10 +66,43 @@ namespace com.espertech.esper.runtime.compiler
         private int DefaultLoadContextAssemblyCount =>
             ((ArtifactRepositoryAssemblyLoadContext) DefaultRepository).AssemblyLoadContext.Assemblies.Count();
 
+        /// <summary>
+        /// Weak references to the load contexts that the compiles of the current cycles loaded assemblies into.  A
+        /// compile loads its inlined classes and JSON types into a context of its own, which must be collectible once
+        /// the compile returns.  The context is captured when it loads an assembly: once unloaded it is no longer
+        /// listed by <see cref="AssemblyLoadContext.All"/>.
+        /// </summary>
+        private static readonly List<WeakReference> CompileLoadContexts = new List<WeakReference>();
+
+        private static void OnAssemblyLoad(object sender, AssemblyLoadEventArgs args)
+        {
+            var context = AssemblyLoadContext.GetLoadContext(args.LoadedAssembly);
+            if (context?.Name?.StartsWith(ModuleLoadContext.NAME_PREFIX + "compile-") ?? false) {
+                lock (CompileLoadContexts) {
+                    if (!CompileLoadContexts.Any(_ => _.Target == context)) {
+                        CompileLoadContexts.Add(new WeakReference(context));
+                    }
+                }
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static T TrackCompileLoadContexts<T>(Func<T> compile)
+        {
+            AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
+            try {
+                return compile.Invoke();
+            }
+            finally {
+                AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
+            }
+        }
+
         private static EPCompiled Compile(string epl, Configuration configuration)
         {
             var compiler = EPCompilerProvider.Compiler;
-            return compiler.Compile(compiler.ParseModule(epl), new CompilerArguments(configuration));
+            return TrackCompileLoadContexts(
+                () => compiler.Compile(compiler.ParseModule(epl), new CompilerArguments(configuration)));
         }
 
         /// <summary>
@@ -168,7 +201,7 @@ namespace com.espertech.esper.runtime.compiler
         {
             var arguments = new CompilerArguments(configuration);
             arguments.Path.Add(runtime.RuntimePath);
-            return EPCompilerProvider.Compiler.CompileQuery(epl, arguments);
+            return TrackCompileLoadContexts(() => EPCompilerProvider.Compiler.CompileQuery(epl, arguments));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -243,14 +276,21 @@ namespace com.espertech.esper.runtime.compiler
 
         /// <summary>
         /// Runs a cycle once to warm up, so that one-off artifacts are not counted as growth, then runs it
-        /// <see cref="CYCLES"/> times and asserts that nothing it produced is retained.  Managed heap size is not
-        /// asserted: fixtures running in parallel in the same process make it too noisy.
+        /// <see cref="CYCLES"/> times and asserts that nothing it produced is retained, including the load contexts of
+        /// its compiles.  Managed heap size is not asserted: fixtures running in parallel in the same process make it
+        /// too noisy.
         /// </summary>
+        /// <param name="label">label for the output</param>
+        /// <param name="cycle">the cycle, returning weak references to what it produced</param>
+        /// <param name="expectCompileLoads">true when each compile loads assemblies (inlined classes, JSON types), so
+        /// each cycle's compile load context must be seen</param>
         private void AssertCyclesDoNotRetainArtifacts(
             string label,
-            Func<IList<WeakReference>> cycle)
+            Func<IList<WeakReference>> cycle,
+            bool expectCompileLoads = false)
         {
             AwaitCollected(cycle.Invoke());
+            CompileLoadContexts.Clear();
             var artifactsBefore = DefaultRepository.Artifacts.Count();
             var assembliesBefore = DefaultLoadContextAssemblyCount;
 
@@ -258,6 +298,15 @@ namespace com.espertech.esper.runtime.compiler
             for (var i = 0; i < CYCLES; i++) {
                 references.AddRange(cycle.Invoke());
             }
+
+            // the compiles' own load contexts are tracked too, for the compiles that loaded anything
+            var compileLoadContexts = CompileLoadContexts.ToList();
+            CompileLoadContexts.Clear();
+            if (expectCompileLoads) {
+                Assert.That(compileLoadContexts, Has.Count.EqualTo(CYCLES), "compile load contexts seen");
+            }
+
+            references.AddRange(compileLoadContexts);
 
             var collected = AwaitCollected(references);
             var artifactsAfter = DefaultRepository.Artifacts.Count();
@@ -309,7 +358,8 @@ namespace com.espertech.esper.runtime.compiler
                 configuration,
                 runtime => AssertCyclesDoNotRetainArtifacts(
                     "json schema",
-                    () => CompileDeployUndeployJson(runtime, configuration)));
+                    () => CompileDeployUndeployJson(runtime, configuration),
+                    expectCompileLoads: true));
         }
 
         [Test]
@@ -320,7 +370,8 @@ namespace com.espertech.esper.runtime.compiler
                 configuration,
                 runtime => AssertCyclesDoNotRetainArtifacts(
                     "inlined class",
-                    () => CompileDeployUndeployInlinedClass(runtime, configuration)));
+                    () => CompileDeployUndeployInlinedClass(runtime, configuration),
+                    expectCompileLoads: true));
         }
 
         [Test]

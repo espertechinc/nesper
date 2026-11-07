@@ -12,18 +12,6 @@ namespace com.espertech.esper.common.@internal.context.module
     {
         public static ModuleProviderCLPair Analyze(
             EPCompiled compiled,
-            TypeResolver typeResolverParent,
-            PathRegistry<string, ClassProvided> classProvidedPathRegistry)
-        {
-            var classLoader = ClassProvidedImportClassLoaderFactory.GetClassLoader(
-                compiled.ArtifactRepository,
-                typeResolverParent,
-                classProvidedPathRegistry);
-            return Analyze(compiled, classLoader);
-        }
-
-        public static ModuleProviderCLPair Analyze(
-            EPCompiled compiled,
             ModuleLoadContext loadContext,
             TypeResolver typeResolverParent,
             PathRegistry<string, ClassProvided> classProvidedPathRegistry)

@@ -31,7 +31,6 @@ namespace com.espertech.esper.common.@internal.compile.compiler
             CompileResultConsumer = compileResultConsumer;
             Path = path;
 
-            ArtifactRepository = services.ArtifactRepository;
             MetadataReferenceResolver = services.MetadataReferenceResolver;
             MetadataReferenceProvider = services.MetadataReferenceProvider;
             CoreAssemblies = GetCoreAssemblies();
@@ -46,8 +45,6 @@ namespace com.espertech.esper.common.@internal.compile.compiler
         public TypeResolver ParentTypeResolver => Services.ParentTypeResolver;
 
         public bool IsLogging => Services.Configuration.Compiler.Logging.IsEnableCode;
-
-        public IArtifactRepository ArtifactRepository { get; }
 
         public MetadataReferenceResolver MetadataReferenceResolver { get; }
 

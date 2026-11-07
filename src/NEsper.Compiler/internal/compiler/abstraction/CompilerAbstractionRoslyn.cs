@@ -41,7 +41,6 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 				.ToList();
 
 			var configuration = context.Services.Configuration.Compiler;
-			var repository = context.ArtifactRepository;
 			var references = context.Services.CompileReferences;
 			var compiler = new RoslynCompiler(
 					context.MetadataReferenceResolver,
@@ -53,8 +52,7 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 				.WithCodeAuditDirectory(configuration.Logging.AuditDirectory)
 				.WithSources(sourceList);
 
-			var artifact = repository.Register(compiler.Compile());
-			references.Add(artifact.Compiled);
+			var artifact = context.Services.AddCompiledAssembly(compiler.Compile());
 			return artifact;
 		}
 
@@ -75,7 +73,6 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 				.ToList();
 
 			var configuration = context.Services.Configuration.Compiler;
-			var repository = context.ArtifactRepository;
 			var references = context.Services.CompileReferences;
 			var compiler = new RoslynCompiler(
 					context.MetadataReferenceResolver,
@@ -87,8 +84,7 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 				.WithCodeAuditDirectory(configuration.Logging.AuditDirectory)
 				.WithSources(sourceList);
 
-			var artifact = repository.Register(compiler.Compile());
-			references.Add(artifact.Compiled);
+			var artifact = context.Services.AddCompiledAssembly(compiler.Compile());
 			state.Add(new IArtifact[] { artifact });
 
 			// invoke the compile result consumer if one has been provided

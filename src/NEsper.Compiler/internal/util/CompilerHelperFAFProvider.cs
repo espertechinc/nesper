@@ -165,8 +165,6 @@ namespace com.espertech.esper.compiler.@internal.util
 			// verify substitution parameters
 			VerifySubstitutionParams(raw.SubstitutionParameters);
 
-			var repository = compileTimeServices.Services.ArtifactRepository;
-			
 			try {
 				manifest = CompileToBytes(query, classPostfix, compilerState, services, args.Path);
 			}
@@ -180,7 +178,8 @@ namespace com.espertech.esper.compiler.@internal.util
 					EmptyList<EPCompileExceptionItem>.Instance);
 			}
 
-			return new EPCompiled(repository, compilerState.Artifacts.OfType<ICompileArtifact>().ToList(), manifest);
+			// the compiled query is a value: it is not tied to a repository or a load context
+			return new EPCompiled(null, compilerState.Artifacts.OfType<ICompileArtifact>().ToList(), manifest);
 		}
 
 		private static EPCompiledManifest CompileToBytes(

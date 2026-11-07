@@ -74,8 +74,7 @@ namespace com.espertech.esper.compiler.@internal.util
 			int statementNumber,
 			ISet<string> statementNames,
 			ModuleCompileTimeServices moduleCompileTimeServices,
-			CompilerOptions compilerOptions,
-			IArtifactRepository artifactRepository)
+			CompilerOptions compilerOptions)
 		{
 			var compileTimeServices =
 				new StatementCompileTimeServices(statementNumber, moduleCompileTimeServices);
@@ -375,7 +374,7 @@ namespace com.espertech.esper.compiler.@internal.util
 						postCompile = new CompilableItemPostCompileLatchJson(
 							compileTimeServices.EventTypeCompileTimeRegistry.NewTypesAdded,
 							compileTimeServices.ParentTypeResolver,
-							artifactRepository);
+							moduleCompileTimeServices.LoadContext);
 						break;
 					}
 				}

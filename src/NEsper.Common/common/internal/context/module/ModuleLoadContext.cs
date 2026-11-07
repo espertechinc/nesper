@@ -19,7 +19,8 @@ using com.espertech.esper.compat;
 namespace com.espertech.esper.common.@internal.context.module
 {
     /// <summary>
-    /// The load context of one owner (a deployment or a fire-and-forget query): a collectible assembly load context
+    /// The load context of one owner (a deployment, a fire-and-forget query, a compile or a path-cache entry): a
+    /// collectible assembly load context
     /// holding the owner's compiled assemblies, which are loaded on first use.  A reference from one of them to an
     /// assembly the owner does not hold binds to the parents (the owners it depends on), then to the default context.
     /// Disposing unloads the context; the owner disposes it once its assemblies are no longer used.
@@ -89,6 +90,40 @@ namespace com.espertech.esper.common.@internal.context.module
                     _parents.Add(parent);
                 }
             }
+        }
+
+        /// <summary>
+        /// Adds compiled assemblies to the ones this context holds, for an owner that produces them as it goes (a
+        /// compile).  An assembly already held under the same name is kept.
+        /// </summary>
+        /// <param name="assemblies">compiled assemblies</param>
+        public void AddAll(IEnumerable<CompiledAssembly> assemblies)
+        {
+            lock (_loaded) {
+                if (_loadContext == null) {
+                    throw new IllegalStateException("Load context " + Name + " has been unloaded");
+                }
+
+                foreach (var assembly in assemblies) {
+                    if (_assemblies.ContainsKey(assembly.Name)) {
+                        continue;
+                    }
+
+                    _assemblies[assembly.Name] = assembly;
+                    foreach (var typeName in assembly.TypeNames) {
+                        _typeToAssembly.TryAdd(typeName, assembly);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Adds a compiled assembly to the ones this context holds.
+        /// </summary>
+        /// <param name="assembly">compiled assembly</param>
+        public void Add(CompiledAssembly assembly)
+        {
+            AddAll(new[] { assembly });
         }
 
         /// <summary>

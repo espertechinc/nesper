@@ -90,9 +90,9 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
                 }
             }
 
-            // it's not entirely clear to me why we are loading the classes into the
-            // current context as this is a compile time context.  These classes will
-            // be materialized in the default load context
+            // the compiler reflects over the classes (single-row functions, aggregation forges, types used in
+            // expressions), so they are loaded here: into the compile's own load context, which is disposed when the
+            // compile returns.  A deployment loads its own copy into its deployment's context.
 
             IRuntimeArtifact runtimeArtifact = artifact.Runtime;
             foreach (var exportedType in runtimeArtifact.Assembly.ExportedTypes) {

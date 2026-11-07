@@ -143,7 +143,7 @@
       "enabled": true,
       "timeout": 600000,
       "requiresDatabase": false,
-      "description": "Compiled artifact / assembly load context leak guards - includes 2 known leaks"
+      "description": "Compiled artifact / assembly load context leak guards"
     }
   ],
   "isolatedTests": {
@@ -194,16 +194,6 @@
         "test": "TestEventXMLSchemaEventObservationXPath.WithPreconfig",
         "reason": "XPath property 'mytags[1].ID' assertion failure",
         "issue": "XML-001"
-      },
-      {
-        "test": "TestArtifactLifetime.TestJsonSchemaCyclesDoNotRetainArtifacts",
-        "reason": "Known leak: the json class is loaded into the default load context at compile time",
-        "issue": "LEAK-COMPILETIME"
-      },
-      {
-        "test": "TestArtifactLifetime.TestInlinedClassCyclesDoNotRetainArtifacts",
-        "reason": "Known leak: the inlined class is loaded into the default load context at compile time",
-        "issue": "LEAK-COMPILETIME"
       }
     ]
   }

@@ -23,15 +23,6 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.core
         private NameAndModule[] _imported;
 
         public ClassProvidedImportTypeResolver(
-            IArtifactRepository artifactRepository,
-            TypeResolver parent,
-            PathRegistry<string, ClassProvided> pathRegistry)
-            : base(artifactRepository, parent)
-        {
-            _pathRegistry = pathRegistry;
-        }
-
-        public ClassProvidedImportTypeResolver(
             ModuleLoadContext loadContext,
             TypeResolver parent,
             PathRegistry<string, ClassProvided> pathRegistry)

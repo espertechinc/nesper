@@ -201,11 +201,13 @@ namespace com.espertech.esper.regressionlib.suite.expr.clazz
                     "method:MyFromClauseMethod.GetBeans() as s";
 
                 var compiled = env.Compile(epl, path);
-                var assemblyTypes = compiled.Assemblies
-                    .SelectMany(_ => _.GetExportedTypes())
+                // the type names the compiled assemblies export; an EPCompiled is not loaded until deployed
+                var assemblyTypeNames = compiled.CompiledAssemblies
+                    .SelectMany(_ => _.TypeNames)
                     .ToList();
-                foreach (var assemblyType in assemblyTypes) {
-                    if (assemblyType.Name.Contains("MyFromClauseMethod")) {
+                Assert.That(assemblyTypeNames, Is.Not.Empty);
+                foreach (var assemblyTypeName in assemblyTypeNames) {
+                    if (assemblyTypeName.Contains("MyFromClauseMethod")) {
                         Assert.Fail("EPCompiled should not contain create-class class");
                     }
                 }

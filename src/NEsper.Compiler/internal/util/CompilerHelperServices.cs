@@ -78,13 +78,23 @@ namespace com.espertech.esper.compiler.@internal.util
 			ICollection<string> moduleUses,
 			bool isFireAndForget)
 		{
+			// the compile's own load context, disposed by the caller when the compile returns; contexts made for
+			// path-cache entries are owned by the cache once the entry is put, and disposed here if that never happens
+			var loadContext = new ModuleLoadContext(
+				"compile-" + Guid.NewGuid().ToString("N"),
+				Array.Empty<CompiledAssembly>());
+			var unownedContexts = new List<ModuleLoadContext> { loadContext };
 			try {
-				return GetServices(arguments, moduleName, moduleUses, isFireAndForget);
+				var services = GetServices(arguments, moduleName, moduleUses, isFireAndForget, loadContext, unownedContexts);
+				unownedContexts.Remove(loadContext);
+				return services;
 			}
 			catch (EPCompileException) {
+				DisposeAll(unownedContexts);
 				throw;
 			}
 			catch (Exception ex) {
+				DisposeAll(unownedContexts);
 				throw new EPCompileException(
 					"Failed compiler startup: " + ex.Message,
 					ex,
@@ -92,11 +102,38 @@ namespace com.espertech.esper.compiler.@internal.util
 			}
 		}
 
+		private static void DisposeAll(IEnumerable<ModuleLoadContext> loadContexts)
+		{
+			foreach (var loadContext in loadContexts) {
+				loadContext.Dispose();
+			}
+		}
+
+		/// <summary>
+		/// Records load contexts that path types come from (a runtime path's deployments, a path-cache entry), and
+		/// makes them parents of the compile's own context, so that what this compile loads binds to the same copies
+		/// of the path's assemblies instead of loading its own.
+		/// </summary>
+		private static void AddPathLoadContexts(
+			IEnumerable<ModuleLoadContext> contexts,
+			ModuleLoadContext compileLoadContext,
+			IList<ModuleLoadContext> pathLoadContexts)
+		{
+			foreach (var context in contexts) {
+				if (!pathLoadContexts.Contains(context)) {
+					pathLoadContexts.Add(context);
+					compileLoadContext.AddParent(context);
+				}
+			}
+		}
+
 		private static ModuleCompileTimeServices GetServices(
 			CompilerArguments arguments,
 			string moduleName,
 			ICollection<string> moduleUses,
-			bool isFireAndForget)
+			bool isFireAndForget,
+			ModuleLoadContext loadContext,
+			ICollection<ModuleLoadContext> unownedContexts)
 		{
 			var configuration = arguments.Configuration;
 			var path = arguments.Path;
@@ -105,7 +142,6 @@ namespace com.espertech.esper.compiler.@internal.util
 			var objectCopier = container.Resolve<IObjectCopier>();
 			var threadLocalManager = container.Resolve<IThreadLocalManager>();
 			var serializerFactory = container.Resolve<SerializerFactory>();
-			var artifactRepository = container.Resolve<IArtifactRepositoryManager>().DefaultRepository;
 			var metadataReferenceResolver = container.Resolve<MetadataReferenceResolver>();
 			var metadataReferenceProvider = container.Resolve<MetadataReferenceProvider>();
 			var typeResolverProvider = container.Resolve<TypeResolverProvider>();
@@ -158,11 +194,16 @@ namespace com.espertech.esper.compiler.@internal.util
 				compileReferences.AddAll(unit.CompiledAssemblies);
 			}
 
+			// the load contexts the path's types were loaded from, in path order: the runtime path's deployments,
+			// then the path-cache entries; this compile's assemblies bind references to the path through them
+			var pathLoadContexts = new List<ModuleLoadContext>();
+
 			// add runtime-path which is the information an existing runtime may have
 			if (path.CompilerPathables != null) {
 				foreach (var pathable in path.CompilerPathables) {
 					var impl = (EPCompilerPathableImpl)pathable;
 					compileReferences.AddAll(impl.CompiledAssemblies);
+					AddPathLoadContexts(impl.LoadContexts, loadContext, pathLoadContexts);
 					pathVariables.MergeFrom(impl.VariablePathRegistry);
 					pathEventTypes.MergeFrom(impl.EventTypePathRegistry);
 					pathExprDeclared.MergeFrom(impl.ExprDeclaredPathRegistry);
@@ -237,12 +278,20 @@ namespace com.espertech.esper.compiler.@internal.util
 				eventTypeRepositoryPreconfigured,
 				beanEventTypeFactoryPrivate);
 
+			// without a path cache, the path's modules are loaded from this compile's own load context
+			if (options.PathCache == null) {
+				foreach (var unit in path.Compileds) {
+					loadContext.AddAll(unit.CompiledAssemblies);
+				}
+			}
+
 			var deploymentNumber = -1;
 			foreach (var unit in path.Compileds) {
 				deploymentNumber++;
 
 				var cachePathable = ((CompilerPathCacheImpl)options.PathCache)?.Get(unit);
 				if (cachePathable != null) {
+					AddPathLoadContexts(cachePathable.LoadContexts, loadContext, pathLoadContexts);
 					try {
 						pathVariables.MergeFromCheckDuplicate(
 							cachePathable.VariablePathRegistry,
@@ -281,7 +330,22 @@ namespace com.espertech.esper.compiler.@internal.util
 					continue;
 				}
 
-				var provider = ModuleProviderUtil.Analyze(unit, typeResolverParent, pathClassProvided);
+				// with a path cache, the entry made for this module owns the context its types are loaded from: the
+				// entry outlives this compile.  Its references bind to the path that precedes it.
+				var unitLoadContext = loadContext;
+				if (options.PathCache != null) {
+					unitLoadContext = new ModuleLoadContext(
+						"path-cache-" + Guid.NewGuid().ToString("N"),
+						unit.CompiledAssemblies);
+					unownedContexts.Add(unitLoadContext);
+					foreach (var parent in pathLoadContexts) {
+						unitLoadContext.AddParent(parent);
+					}
+
+					AddPathLoadContexts(new[] { unitLoadContext }, loadContext, pathLoadContexts);
+				}
+
+				var provider = ModuleProviderUtil.Analyze(unit, unitLoadContext, typeResolverParent, pathClassProvided);
 				var unitModuleName = provider.ModuleProvider.ModuleName;
 
 				// initialize event types
@@ -395,11 +459,9 @@ namespace com.espertech.esper.compiler.@internal.util
 				// initialize inlined classes
 				var moduleClassProvideds = new Dictionary<string, ClassProvided>();
 				var classProvidedCollector = new ClassProvidedCollectorCompileTime(moduleClassProvideds, typeResolverParent);
-				var artifactFactory = artifactRepository;
-				
 				try {
 					provider.ModuleProvider.InitializeClassProvided(
-						new EPModuleClassProvidedInitServicesImpl(classProvidedCollector, artifactFactory));
+						new EPModuleClassProvidedInitServicesImpl(classProvidedCollector, unitLoadContext));
 				}
 				catch (Exception e) {
 					throw new EPException(e);
@@ -409,6 +471,7 @@ namespace com.espertech.esper.compiler.@internal.util
 				var deploymentId = "D" + deploymentNumber;
 				if (options.PathCache != null) {
 					cachePathable = new EPCompilerPathableImpl(moduleName);
+					cachePathable.OwnLoadContext(unitLoadContext);
 				}
 
 				try {
@@ -509,6 +572,7 @@ namespace com.espertech.esper.compiler.@internal.util
 
 				if (cachePathable != null) {
 					((CompilerPathCacheImpl)options.PathCache).Put(unit, cachePathable);
+					unownedContexts.Remove(unitLoadContext);
 				}
 			}
 
@@ -655,7 +719,7 @@ namespace com.espertech.esper.compiler.@internal.util
 				compilerAbstraction,
 				compilerServices,
 				configuration,
-				artifactRepository,
+				loadContext,
 				metadataReferenceResolver,
 				metadataReferenceProvider,
 				compileReferences,
