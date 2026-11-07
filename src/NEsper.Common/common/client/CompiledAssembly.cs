@@ -21,8 +21,44 @@ namespace com.espertech.esper.common.client
     /// </summary>
     public sealed class CompiledAssembly
     {
+        /// <summary>
+        ///     Prefix of the name of every assembly the compiler produces; a 32-digit hex id follows it.
+        /// </summary>
+        public const string NAME_PREFIX = "NEsper_";
+
         private readonly HashSet<string> _typeNames;
         private readonly Lazy<MetadataReference> _metadataReference;
+
+        /// <summary>
+        ///     Returns a new, unique name for an assembly the compiler produces.
+        /// </summary>
+        /// <returns>assembly name</returns>
+        public static string NewName()
+        {
+            return NAME_PREFIX + Guid.NewGuid().ToString("N");
+        }
+
+        /// <summary>
+        ///     Returns true if the name has the form of a name the compiler gives the assemblies it produces.
+        /// </summary>
+        /// <param name="assemblyName">simple assembly name</param>
+        /// <returns>true for a compiled assembly's name</returns>
+        public static bool IsCompiledAssemblyName(string assemblyName)
+        {
+            if (assemblyName == null ||
+                !assemblyName.StartsWith(NAME_PREFIX, StringComparison.Ordinal) ||
+                assemblyName.Length != NAME_PREFIX.Length + 32) {
+                return false;
+            }
+
+            for (var i = NAME_PREFIX.Length; i < assemblyName.Length; i++) {
+                if (!Uri.IsHexDigit(assemblyName[i])) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         /// <summary>
         ///     Ctor.

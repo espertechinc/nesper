@@ -295,8 +295,7 @@ namespace com.espertech.esper.compiler.@internal.util
             var metadataReferences = Enumerable
                 .Concat(GetCoreMetadataReferences(), MetadataReferences);
 
-            var assemblyId = Guid.NewGuid().ToString().Replace("-", "");
-            var assemblyName = $"NEsper_{assemblyId}";
+            var assemblyName = CompiledAssembly.NewName();
             var compilation = CSharpCompilation
                 .Create(assemblyName, options: options)
                 .AddReferences(metadataReferences)

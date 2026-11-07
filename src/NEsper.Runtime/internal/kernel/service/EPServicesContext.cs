@@ -254,11 +254,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		    _artifactRepositoryManager = artifactRepositoryManager;
 		    // A reference no deployment holds.  Binding is strict: a module binds to the exact compile of each
 		    // dependency it was compiled against, so a module deployed next to a different compile of a dependency
-		    // is refused rather than bound to a compile that was never deployed.  The default repository is
-		    // consulted only to tell that case apart from an unknown assembly, so the error can explain it.
+		    // is refused rather than bound to a compile that was never deployed.  A compiled assembly is told apart
+		    // from any other unknown assembly by its name, so the error can explain it.
 		    _deploymentLoadContexts = new DeploymentLoadContexts(
 			    assemblyName => {
-				    if (artifactRepositoryManager.DefaultRepository.Resolve(assemblyName.Name) == null) {
+				    if (!CompiledAssembly.IsCompiledAssemblyName(assemblyName.Name)) {
 					    return null;
 				    }
 
