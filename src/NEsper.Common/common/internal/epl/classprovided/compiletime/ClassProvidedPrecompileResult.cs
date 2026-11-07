@@ -9,7 +9,7 @@
 using System;
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 using com.espertech.esper.compat.collections;
 
 namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
@@ -21,14 +21,14 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
             EmptyList<Type>.Instance);
 
         public ClassProvidedPrecompileResult(
-            IRuntimeArtifact artifact,
+            CompiledAssembly compiledAssembly,
             IList<Type> classes)
         {
-            Artifact = artifact;
+            CompiledAssembly = compiledAssembly;
             Classes = classes;
         }
 
-        public IRuntimeArtifact Artifact { get; }
+        public CompiledAssembly CompiledAssembly { get; }
         public IList<Type> Classes { get; }
     }
 } // end of namespace

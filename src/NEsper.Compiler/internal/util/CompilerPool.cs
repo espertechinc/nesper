@@ -12,7 +12,6 @@ using System.Linq;
 using System.Threading;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.configuration.compiler;
 using com.espertech.esper.common.@internal.bytecodemodel.core;
 using com.espertech.esper.common.@internal.compile.compiler;
@@ -75,14 +74,14 @@ namespace com.espertech.esper.compiler.@internal.util
 		{
 			// We are adding all class-provided classes to the output.
 			// Later we remove the create-class classes.
-			_compilationState.Add(item.ArtifactsProvided.OfType<ICompileArtifact>());
+			_compilationState.Add(item.ArtifactsProvided);
 
 			// When emitting one assembly per module, hold the classes back so that they are compiled together
 			// with the module provider.  Items that have a post-compile step need their assembly to exist (and be
 			// loadable) before the next statement is compiled, so those are still compiled immediately.
 			if (_singleAssemblyPerModule && ReferenceEquals(item.PostCompileLatch, CompilableItemPostCompileLatchDefault.INSTANCE)) {
 				_deferredClasses.AddRange(item.Classes);
-				item.PostCompileLatch.Completed(_compilationState.Artifacts);
+				item.PostCompileLatch.Completed();
 				return;
 			}
 
@@ -94,7 +93,7 @@ namespace com.espertech.esper.compiler.@internal.util
 					_compilationState.Add(artifact);
 				}
 				finally {
-					item.PostCompileLatch.Completed(_compilationState.Artifacts);
+					item.PostCompileLatch.Completed();
 				}
 
 				return;

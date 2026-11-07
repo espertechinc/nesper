@@ -9,7 +9,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.bytecodemodel.core;
 using com.espertech.esper.common.@internal.compile.compiler;
 using com.espertech.esper.compat.collections;
@@ -30,7 +30,7 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 			return new CompilerAbstractionArtifactCollectionImpl();
 		}
 
-		public ICompileArtifact CompileClasses(
+		public CompiledAssembly CompileClasses(
 			IList<CodegenClass> classes,
 			CompilerAbstractionCompilationContext context,
 			CompilerAbstractionArtifactCollection state)
@@ -52,8 +52,8 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 				.WithCodeAuditDirectory(configuration.Logging.AuditDirectory)
 				.WithSources(sourceList);
 
-			var artifact = context.Services.AddCompiledAssembly(compiler.Compile());
-			return artifact;
+			var compiledAssembly = context.Services.AddCompiledAssembly(compiler.Compile());
+			return compiledAssembly;
 		}
 
 		public CompilerAbstractionCompileSourcesResult CompileSources(
@@ -84,11 +84,11 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 				.WithCodeAuditDirectory(configuration.Logging.AuditDirectory)
 				.WithSources(sourceList);
 
-			var artifact = context.Services.AddCompiledAssembly(compiler.Compile());
-			state.Add(new IArtifact[] { artifact });
+			var compiledAssembly = context.Services.AddCompiledAssembly(compiler.Compile());
+			state.Add(compiledAssembly);
 
 			// invoke the compile result consumer if one has been provided
-			context.CompileResultConsumer?.Invoke(artifact);
+			context.CompileResultConsumer?.Invoke(compiledAssembly);
 
 			// JaninoCompiler.Compile(
 			// 	classText,
@@ -98,7 +98,7 @@ namespace com.espertech.esper.compiler.@internal.compiler.abstraction
 			// 	context.CompileResultConsumer,
 			// 	context.Services);
 
-			return new CompilerAbstractionCompileSourcesResult(names, artifact);
+			return new CompilerAbstractionCompileSourcesResult(names, compiledAssembly);
 		}
 	}
 } // end of namespace

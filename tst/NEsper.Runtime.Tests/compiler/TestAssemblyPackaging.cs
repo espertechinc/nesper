@@ -37,7 +37,7 @@ namespace com.espertech.esper.runtime.compiler
 
         private static int CountTypes(EPCompiled compiled, string suffix)
         {
-            return compiled.Artifacts
+            return compiled.CompiledAssemblies
                 .SelectMany(_ => _.TypeNames)
                 .Count(_ => _.Contains(suffix));
         }
@@ -45,8 +45,8 @@ namespace com.espertech.esper.runtime.compiler
         private static void Report(string label, EPCompiled compiled)
         {
             TestContext.Out.WriteLine(
-                $"{label}: artifacts={compiled.Artifacts.Count} " +
-                $"types=[{string.Join(",", compiled.Artifacts.Select(_ => _.TypeNames.Count()))}] " +
+                $"{label}: assemblies={compiled.CompiledAssemblies.Count} " +
+                $"types=[{string.Join(",", compiled.CompiledAssemblies.Select(_ => _.TypeNames.Count()))}] " +
                 $"stmtProviders={CountTypes(compiled, "StatementProvider")}");
         }
 
@@ -66,7 +66,7 @@ namespace com.espertech.esper.runtime.compiler
 
             Assert.That(CountTypes(compiled, "StatementProvider"), Is.EqualTo(STATEMENT_COUNT));
             Assert.That(CountTypes(compiled, "ModuleProvider"), Is.EqualTo(1));
-            Assert.That(compiled.Artifacts.Count, Is.EqualTo(singleAssembly ? 1 : STATEMENT_COUNT + 1));
+            Assert.That(compiled.CompiledAssemblies.Count, Is.EqualTo(singleAssembly ? 1 : STATEMENT_COUNT + 1));
 
             var runtime = EPRuntimeProvider.GetRuntime(
                 $"TestAssemblyPackaging-{singleAssembly}-{threads}-{Guid.NewGuid():N}",

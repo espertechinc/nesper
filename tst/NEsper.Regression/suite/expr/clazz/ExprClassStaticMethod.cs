@@ -147,9 +147,9 @@ namespace com.espertech.esper.regressionlib.suite.expr.clazz
                         ClassicAssert.AreEqual(1, support.Contexts.Count);
                         var ctx = support.Contexts[0];
 
-                        var artifact = ctx.Artifact;
-                        ClassicAssert.NotNull(artifact);
-                        CollectionAssert.Contains(artifact.TypeNames, "MyUtility");
+                        var compiledAssembly = ctx.CompiledAssembly;
+                        ClassicAssert.NotNull(compiledAssembly);
+                        CollectionAssert.Contains(compiledAssembly.TypeNames, "MyUtility");
                     });
             }
         }

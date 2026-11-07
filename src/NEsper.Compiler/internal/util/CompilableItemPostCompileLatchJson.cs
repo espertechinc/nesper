@@ -11,7 +11,6 @@ using System.Linq;
 using System.Reflection;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.util;
 using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.common.@internal.context.util;
@@ -50,7 +49,7 @@ namespace com.espertech.esper.compiler.@internal.util
 			}
 		}
 
-		public void Completed(IEnumerable<IArtifact> artifacts)
+		public void Completed()
 		{
 			_latch.CountDown();
 		}

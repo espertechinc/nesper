@@ -9,7 +9,6 @@
 using System.Collections.Generic;
 using System.Reflection;
 
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.compat.collections;
 
 namespace com.espertech.esper.compiler.@internal.util
@@ -26,7 +25,7 @@ namespace com.espertech.esper.compiler.@internal.util
 		{
 		}
 
-		public void Completed(IEnumerable<IArtifact> artifacts)
+		public void Completed()
 		{
 		}
 	}

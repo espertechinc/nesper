@@ -8,32 +8,37 @@
 
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 
 namespace com.espertech.esper.common.@internal.compile.compiler
 {
+    /// <summary>
+    /// The assemblies a compile has produced so far, or that it carries along (inlined classes from the path); the
+    /// compile's result is built from them.  Assemblies are identified by name.
+    /// </summary>
     public interface CompilerAbstractionArtifactCollection
     {
         /// <summary>
-        /// Returns the artifacts.
+        /// Returns the assemblies.
         /// </summary>
-        ICollection<IArtifact> Artifacts { get; }
+        ICollection<CompiledAssembly> Artifacts { get; }
 
         /// <summary>
-        /// Adds a set of artifacts to the collection.
+        /// Adds assemblies to the collection.  Null entries are ignored.
         /// </summary>
-        /// <param name="artifacts"></param>
-        void Add(IEnumerable<IArtifact> artifacts);
-        
-        /// <summary>
-        /// Adds a single artifact to the collection.
-        /// </summary>
-        /// <param name="artifact"></param>
-        void Add(IArtifact artifact);
-        
-        // IDictionary<string, byte[]> Classes { get; }
-        // void Add(IDictionary<string, byte[]> bytes);
+        /// <param name="artifacts">assemblies</param>
+        void Add(IEnumerable<CompiledAssembly> artifacts);
 
-        void Remove(IArtifact artifact);
+        /// <summary>
+        /// Adds an assembly to the collection.  A null entry is ignored.
+        /// </summary>
+        /// <param name="artifact">assembly</param>
+        void Add(CompiledAssembly artifact);
+
+        /// <summary>
+        /// Removes the assembly of the same name from the collection.
+        /// </summary>
+        /// <param name="artifact">assembly</param>
+        void Remove(CompiledAssembly artifact);
     }
 } // end of namespace

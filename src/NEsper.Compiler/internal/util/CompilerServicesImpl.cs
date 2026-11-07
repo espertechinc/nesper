@@ -13,6 +13,7 @@ using System.Reflection;
 
 using System.Runtime.Loader;
 
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.@internal.bytecodemodel.@base;
 using com.espertech.esper.common.@internal.bytecodemodel.core;
@@ -101,7 +102,7 @@ namespace com.espertech.esper.compiler.@internal.util
             return capsuleClass.TargetType;
         }
 
-        public ICompileArtifact Compile(CompileRequest request)
+        public CompiledAssembly Compile(CompileRequest request)
         {
             var services = request.ModuleCompileTimeServices;
             var configuration = services.Configuration;
@@ -118,8 +119,7 @@ namespace com.espertech.esper.compiler.@internal.util
                         .Select(_ => new RoslynCompiler.SourceBasic(_.ClassName, _.Code))
                         .ToList<RoslynCompiler.Source>());
 
-            var artifact = services.AddCompiledAssembly(compiler.Compile());
-            return artifact;
+            return services.AddCompiledAssembly(compiler.Compile());
         }
 
         private static IEnumerable<Assembly> GetCoreAssemblies()

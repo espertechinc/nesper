@@ -9,7 +9,7 @@
 using System;
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.epl.classprovided.core;
 using com.espertech.esper.common.@internal.settings;
 using com.espertech.esper.compat.collections;
@@ -50,7 +50,7 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
             return true;
         }
 
-        public void AddTo(ICollection<IArtifact> artifacts)
+        public void AddTo(ICollection<CompiledAssembly> artifacts)
         {
         }
 
@@ -58,7 +58,7 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
         {
         }
 
-        public void RemoveFrom(ICollection<IArtifact> artifacts)
+        public void RemoveFrom(ICollection<CompiledAssembly> artifacts)
         {
         }
 

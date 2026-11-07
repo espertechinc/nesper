@@ -12,7 +12,6 @@ using System.Linq;
 using System.Threading;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.collection;
 using com.espertech.esper.common.client.meta;
 using com.espertech.esper.common.client.module;
@@ -100,9 +99,8 @@ namespace com.espertech.esper.compiler.@internal.util
 					EmptyList<EPCompileExceptionItem>.Instance);
 			}
 
-			// the compiled module is a value: it is not tied to a repository or a load context
-			var artifacts = compilationState.Artifacts.OfType<ICompileArtifact>().ToList();
-			var compiled = new EPCompiled(null, artifacts, manifest);
+			// the compiled module is a value: it is not tied to a load context
+			var compiled = new EPCompiled(compilationState.Artifacts, manifest);
 			if (compilerOptions.PathCache != null) {
 				try {
 					((CompilerPathCacheImpl)compilerOptions.PathCache).Put(
@@ -288,7 +286,7 @@ namespace com.espertech.esper.compiler.@internal.util
 				compileTimeServices.StateMgmtSettingsProvider.Spec(
 					fabricStatements,
 					compileTimeServices,
-					new IArtifact[] { moduleArtifact });
+					new[] { moduleArtifact });
 			}
 
 			// create manifest
@@ -309,7 +307,7 @@ namespace com.espertech.esper.compiler.@internal.util
 			ModuleCompileTimeServices compileTimeServices,
 			IList<EPCompiled> path,
 			IList<CodegenClass> deferredClasses,
-			out ICompileArtifact artifact)
+			out CompiledAssembly artifact)
 		{
 			var serializerFactory = compileTimeServices.SerializerFactory;
 			

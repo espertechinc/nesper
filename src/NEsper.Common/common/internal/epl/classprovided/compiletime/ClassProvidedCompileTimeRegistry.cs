@@ -8,7 +8,7 @@
 
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.util;
 using com.espertech.esper.common.@internal.epl.classprovided.core;
 using com.espertech.esper.common.@internal.epl.util;
@@ -37,17 +37,17 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
             Classes[key] = detail;
         }
 
-        public void AddTo(ICollection<IArtifact> additionalClasses)
+        public void AddTo(ICollection<CompiledAssembly> additionalClasses)
         {
             foreach (var entry in Classes) {
-                additionalClasses.Add(entry.Value.Artifact);
+                additionalClasses.Add(entry.Value.CompiledAssembly);
             }
         }
 
         public void AddTo(ClassProvidedClassesAdd add)
         {
             foreach (var entry in Classes) {
-                add.Invoke(entry.Value.Artifact);
+                add.Invoke(entry.Value.CompiledAssembly);
             }
         }
     }

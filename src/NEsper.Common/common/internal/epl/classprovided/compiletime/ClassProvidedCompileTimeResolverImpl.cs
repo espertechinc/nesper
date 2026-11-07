@@ -10,7 +10,6 @@ using System;
 using System.Collections.Generic;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.hook.aggfunc;
 using com.espertech.esper.common.client.hook.aggmultifunc;
 using com.espertech.esper.common.client.hook.singlerowfunc;
@@ -140,24 +139,24 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
             return _path.IsEmpty() && _locals.Classes.IsEmpty();
         }
 
-        public void AddTo(ICollection<IArtifact> artifacts)
+        public void AddTo(ICollection<CompiledAssembly> artifacts)
         {
-            _path.Traverse(cp => artifacts.Add(cp.Artifact));
+            _path.Traverse(cp => artifacts.Add(cp.CompiledAssembly));
         }
 
         public void AddTo(ClassProvidedClassesAdd additionalClasses)
         {
-            _path.Traverse(cp => additionalClasses.Invoke(cp.Artifact));
+            _path.Traverse(cp => additionalClasses.Invoke(cp.CompiledAssembly));
         }
 
-        public void RemoveFrom(ICollection<IArtifact> artifacts)
+        public void RemoveFrom(ICollection<CompiledAssembly> artifacts)
         {
-			_path.Traverse(item => artifacts.Remove(item.Artifact));
+			_path.Traverse(item => artifacts.Remove(item.CompiledAssembly));
         }
 
         public void RemoveFrom(ClassProvidedClassRemove removeClasses)
         {
-            _path.Traverse(item => removeClasses.Invoke(item.Artifact));
+            _path.Traverse(item => removeClasses.Invoke(item.CompiledAssembly));
         }
 
         internal static Pair<Type, T> ResolveFromLocalAndPath<T>(

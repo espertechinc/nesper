@@ -6,10 +6,7 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
-using System;
-using com.espertech.esper.common.client.artifact;
-using com.espertech.esper.compat;
-using com.espertech.esper.compat.collections;
+using com.espertech.esper.common.client;
 
 namespace com.espertech.esper.compiler.client.option
 {
@@ -18,17 +15,18 @@ namespace com.espertech.esper.compiler.client.option
 	/// </summary>
 	public class InlinedClassInspectionContext
 	{
-		private readonly IArtifact _artifact;
-
 		/// <summary>
 		/// Ctor.
 		/// </summary>
-		/// <param name="artifact">artifact</param>
-		public InlinedClassInspectionContext(IArtifact artifact)
+		/// <param name="compiledAssembly">the assembly the inlined classes compiled into</param>
+		public InlinedClassInspectionContext(CompiledAssembly compiledAssembly)
 		{
-			_artifact = artifact;
+			CompiledAssembly = compiledAssembly;
 		}
 
-		public IArtifact Artifact => _artifact;
+		/// <summary>
+		/// Returns the assembly the inlined classes compiled into: its name, image and exported type names.
+		/// </summary>
+		public CompiledAssembly CompiledAssembly { get; }
 	}
 } // end of namespace

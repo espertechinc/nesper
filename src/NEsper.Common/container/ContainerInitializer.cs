@@ -1,4 +1,4 @@
-﻿///////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////
 // Copyright (C) 2006-2024 Esper Team. All rights reserved.                           /
 // http://esper.codehaus.org                                                          /
 // ---------------------------------------------------------------------------------- /
@@ -99,22 +99,6 @@ namespace com.espertech.esper.container
             if (container.DoesNotHave<ITimerFactory>())
                 container.Register<ITimerFactory>(
                     ic => new SimpleTimerFactory(), Lifespan.Singleton);
-
-#region ArtifactRepositoryManager            
-            // Register IArtifactRepositoryManager eagerly (used by both runtime and compiler)
-            if (container.DoesNotHave<IArtifactRepositoryManager>())
-                container.Register<IArtifactRepositoryManager>(
-                    ic => {
-                        var baseTypeResolver = ic.Has<TypeResolver>()
-                            ? ic.Resolve<TypeResolver>()
-                            : new TypeResolverDefault();
-                        var assemblyResolver = ic.Has<AssemblyResolver>()
-                            ? ic.Resolve<AssemblyResolver>()
-                            : null;
-                        return new DefaultArtifactRepositoryManager(baseTypeResolver, assemblyResolver);
-                    },
-                    Lifespan.Singleton);
-#endregion
 
 #region TypeResolverProvider
             // Application classes only.  Compiled classes are never resolved through this provider (the import

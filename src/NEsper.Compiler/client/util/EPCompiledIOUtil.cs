@@ -9,11 +9,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.compat.io;
 
 namespace com.espertech.esper.compiler.client.util
@@ -116,10 +114,7 @@ namespace com.espertech.esper.compiler.client.util
 					assemblies.Add(new CompiledAssembly(name, image, typeNames));
 				}
 
-				return new EPCompiled(
-					null,
-					assemblies.Select(_ => (ICompileArtifact) new DefaultArtifact(_)).ToList(),
-					manifest);
+				return new EPCompiled(assemblies, manifest);
 			}
 			catch (FormatException ex) {
 				throw new IOException("Corrupt compiled module or query: " + ex.Message, ex);

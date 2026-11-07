@@ -9,7 +9,7 @@
 using System;
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.epl.classprovided.core;
 using com.espertech.esper.common.@internal.epl.util;
 using com.espertech.esper.common.@internal.settings;
@@ -31,9 +31,9 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
 
         void AddTo(ClassProvidedClassesAdd additionalClasses);
 
-        void AddTo(ICollection<IArtifact> artifacts);
+        void AddTo(ICollection<CompiledAssembly> artifacts);
 
-        void RemoveFrom(ICollection<IArtifact> artifacts);
+        void RemoveFrom(ICollection<CompiledAssembly> artifacts);
 
         void RemoveFrom(ClassProvidedClassRemove removeClasses);
     }

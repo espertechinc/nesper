@@ -237,12 +237,12 @@ namespace com.espertech.esper.common.@internal.compile.stage3
         /// context holds it.
         /// </summary>
         /// <param name="compiled">the compiled assembly</param>
-        /// <returns>the artifact for it, which loads it into the compile's load context</returns>
-        public ICompileArtifact AddCompiledAssembly(CompiledAssembly compiled)
+        /// <returns>the compiled assembly</returns>
+        public CompiledAssembly AddCompiledAssembly(CompiledAssembly compiled)
         {
             CompileReferences.Add(compiled);
             LoadContext.Add(compiled);
-            return new DefaultArtifact(compiled, LoadContext);
+            return compiled;
         }
 
         /// <summary>

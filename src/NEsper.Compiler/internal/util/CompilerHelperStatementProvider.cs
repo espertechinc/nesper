@@ -12,7 +12,6 @@ using System.Linq;
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.annotation;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.util;
 using com.espertech.esper.common.@internal.bytecodemodel.@base;
 using com.espertech.esper.common.@internal.bytecodemodel.core;
@@ -384,8 +383,8 @@ namespace com.espertech.esper.compiler.@internal.util
 					typeof(StatementProvider),
 					classPostfix);
 
-				var additionalArtifacts = new HashSet<IArtifact>();
-				additionalArtifacts.Add(walked.ClassesInlined.Artifact);
+				var additionalArtifacts = new HashSet<CompiledAssembly>();
+				additionalArtifacts.Add(walked.ClassesInlined.CompiledAssembly);
 				compileTimeServices.ClassProvidedCompileTimeResolver.AddTo(additionalArtifacts);
 				compileTimeServices.ClassProvidedCompileTimeRegistry.AddTo(additionalArtifacts);
 
@@ -423,7 +422,7 @@ namespace com.espertech.esper.compiler.@internal.util
                 return clazz.FullName;
 			}
 
-            var exportedTypes = classesInlined.Artifact.TypeNames.ToList();
+            var exportedTypes = classesInlined.CompiledAssembly.TypeNames.ToList();
             
             throw new IllegalStateException("Could not determine class name, entries are: " + exportedTypes.RenderAny());
 		}

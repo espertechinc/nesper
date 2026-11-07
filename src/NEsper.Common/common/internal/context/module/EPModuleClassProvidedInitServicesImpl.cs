@@ -6,16 +6,17 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.epl.classprovided.core;
+using com.espertech.esper.compat;
 
 namespace com.espertech.esper.common.@internal.context.module
 {
     public class EPModuleClassProvidedInitServicesImpl : EPModuleClassProvidedInitServices
     {
-        private readonly ModuleLoadContext _loadContext;
-
         public ClassProvidedCollector ClassProvidedCollector { get; }
+
+        public ModuleLoadContext LoadContext { get; }
 
         /// <summary>
         /// Constructor.
@@ -28,13 +29,14 @@ namespace com.espertech.esper.common.@internal.context.module
             ModuleLoadContext loadContext)
         {
             ClassProvidedCollector = classProvidedCollector;
-            _loadContext = loadContext;
+            LoadContext = loadContext;
         }
 
-        public IRuntimeArtifact ResolveArtifact(string artifactName)
+        public CompiledAssembly ResolveCompiledAssembly(string assemblyName)
         {
-            var compiled = _loadContext.Get(artifactName);
-            return compiled == null ? null : new DefaultArtifact(compiled, _loadContext);
+            return LoadContext.Get(assemblyName) ??
+                   throw new IllegalStateException(
+                       "Load context " + LoadContext.Name + " does not hold assembly '" + assemblyName + "'");
         }
     }
 } // end of namespace

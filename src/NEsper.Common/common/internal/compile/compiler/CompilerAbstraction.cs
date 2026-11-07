@@ -8,7 +8,7 @@
 
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.bytecodemodel.core;
 
 namespace com.espertech.esper.common.@internal.compile.compiler
@@ -17,7 +17,7 @@ namespace com.espertech.esper.common.@internal.compile.compiler
     {
         CompilerAbstractionArtifactCollection NewArtifactCollection();
 
-        ICompileArtifact CompileClasses(
+        CompiledAssembly CompileClasses(
             IList<CodegenClass> classes,
             CompilerAbstractionCompilationContext context,
             CompilerAbstractionArtifactCollection state);

@@ -24,7 +24,7 @@ namespace com.espertech.esper.common.@internal.compile.compiler
     {
         public CompilerAbstractionCompilationContext(
             ModuleCompileTimeServices services,
-            Consumer<IArtifact> compileResultConsumer,
+            Consumer<CompiledAssembly> compileResultConsumer,
             IList<EPCompiled> path)
         {
             Services = services;
@@ -54,7 +54,7 @@ namespace com.espertech.esper.common.@internal.compile.compiler
 
         public ModuleCompileTimeServices Services { get; }
 
-        public Consumer<IArtifact> CompileResultConsumer { get; }
+        public Consumer<CompiledAssembly> CompileResultConsumer { get; }
 
         public string GeneratedCodeNamespace => Services.Namespace;
 

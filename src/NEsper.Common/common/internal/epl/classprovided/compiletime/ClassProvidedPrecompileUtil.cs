@@ -11,10 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
-using com.espertech.esper.common.@internal.bytecodemodel.core;
 using com.espertech.esper.common.@internal.compile.compiler;
-using com.espertech.esper.common.@internal.compile.stage1;
 using com.espertech.esper.common.@internal.compile.stage3;
 using com.espertech.esper.common.@internal.epl.expression.core;
 using com.espertech.esper.compat.collections;
@@ -26,7 +23,7 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
     {
         public static ClassProvidedPrecompileResult CompileClassProvided(
             IList<string> classTexts,
-            Consumer<IArtifact> compileResultConsumer,
+            Consumer<CompiledAssembly> compileResultConsumer,
             StatementCompileTimeServices compileTimeServices,
             ClassProvidedPrecompileResult optionalPrior)
         {
@@ -43,7 +40,6 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
                 throw new ExprValidationException("Inlined-class compilation has been disabled by configuration");
             }
 
-            var index = -1;
             var optionalPriorClasses = (optionalPrior?.Classes ?? EmptyList<Type>.Instance);
             var existingTypes = new Dictionary<String, Type>();
             existingTypes.PutAll(optionalPriorClasses.Select(_ => new KeyValuePair<string, Type>(_.FullName, _)));
@@ -55,36 +51,13 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
 
             var allTypes = compileTimeServices.CompilerAbstraction.NewArtifactCollection();
 
-#if DEPRECATED
-            var compilables = new List<CompilableClass>();
-            foreach (var classText in classTexts.Where(_ => !string.IsNullOrWhiteSpace(_))) {
-                index++;
-
-                var classNameId = CodeGenerationIDGenerator.GenerateClassNameUUID();
-                var className = $"provided_{index}_{classNameId}";
-                compilables.Add(new CompilableClass(classText, className));
-            }
-#endif
-
             var ctx = new CompilerAbstractionCompilationContext(
                 compileTimeServices.Services, compileResultConsumer, EmptyList<EPCompiled>.Instance);
             var result = compileTimeServices.CompilerAbstraction.CompileSources(
                 classTexts, ctx, allTypes);
 
-#if DEPRECATED
-            ICompileArtifact artifact;
-            try {
-                artifact = compileTimeServices.CompilerServices.Compile(
-                    new CompileRequest(compilables, compileTimeServices.Services));
-            }
-            catch (CompilerServicesCompileException ex) {
-                throw HandleException(ex, "Failed to compile class");
-            }
-#endif
-
-            var artifact = result.Artifact;
-            
-            foreach (var exportedTypeName in artifact.TypeNames) {
+            var compiledAssembly = result.CompiledAssembly;
+            foreach (var exportedTypeName in compiledAssembly.TypeNames) {
                 if (existingTypes.ContainsKey(exportedTypeName)) {
                     throw new ExprValidationException("Duplicate class by name '" + exportedTypeName + "'");
                 }
@@ -94,19 +67,12 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
             // expressions), so they are loaded here: into the compile's own load context, which is disposed when the
             // compile returns.  A deployment loads its own copy into its deployment's context.
 
-            IRuntimeArtifact runtimeArtifact = artifact.Runtime;
-            foreach (var exportedType in runtimeArtifact.Assembly.ExportedTypes) {
+            var assembly = compileTimeServices.Services.LoadContext.Load(compiledAssembly);
+            foreach (var exportedType in assembly.ExportedTypes) {
                 existingTypes.Add(exportedType.FullName!, exportedType);
             }
 
-            return new ClassProvidedPrecompileResult(runtimeArtifact, existingTypes.Values.ToList());
-        }
-
-        private static ExprValidationException HandleException(
-            Exception ex,
-            string action)
-        {
-            return new ExprValidationException(action + ": " + ex.Message, ex);
+            return new ClassProvidedPrecompileResult(compiledAssembly, existingTypes.Values.ToList());
         }
     }
 } // end of namespace

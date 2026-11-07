@@ -5,7 +5,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.common.client.configuration;
 using com.espertech.esper.common.client.hook.singlerowfunc;
@@ -18,9 +17,9 @@ using NUnit.Framework;
 namespace com.espertech.esper.runtime.compiler
 {
     /// <summary>
-    /// Guards the lifetime of compiled artifacts: repeated compile / deploy / undeploy cycles must not grow the
-    /// default artifact repository or the default assembly load context, and each deployment's load context must
-    /// be collectible after undeploy.
+    /// Guards the lifetime of compiled assemblies: repeated compile / deploy / undeploy cycles must not load compiled
+    /// assemblies into the default assembly load context, and each compile's and deployment's load context must be
+    /// collectible once the compile returns or the deployment is undeployed.
     /// </summary>
     [TestFixture]
     [Category("ArtifactLifetime")]
@@ -60,11 +59,12 @@ namespace com.espertech.esper.runtime.compiler
             return configuration;
         }
 
-        private IArtifactRepository DefaultRepository =>
-            Container.Resolve<IArtifactRepositoryManager>().DefaultRepository;
-
-        private int DefaultLoadContextAssemblyCount =>
-            ((ArtifactRepositoryAssemblyLoadContext) DefaultRepository).AssemblyLoadContext.Assemblies.Count();
+        /// <summary>
+        /// The number of compiled assemblies in the default load context, which is never unloaded.  Compiled
+        /// assemblies belong in the load context of a compile, a deployment or a fire-and-forget query.
+        /// </summary>
+        private static int DefaultLoadContextCompiledAssemblyCount =>
+            AssemblyLoadContext.Default.Assemblies.Count(_ => CompiledAssembly.IsCompiledAssemblyName(_.GetName().Name));
 
         /// <summary>
         /// Weak references to the load contexts that the compiles of the current cycles loaded assemblies into.  A
@@ -291,8 +291,7 @@ namespace com.espertech.esper.runtime.compiler
         {
             AwaitCollected(cycle.Invoke());
             CompileLoadContexts.Clear();
-            var artifactsBefore = DefaultRepository.Artifacts.Count();
-            var assembliesBefore = DefaultLoadContextAssemblyCount;
+            var assembliesBefore = DefaultLoadContextCompiledAssemblyCount;
 
             var references = new List<WeakReference>();
             for (var i = 0; i < CYCLES; i++) {
@@ -309,19 +308,16 @@ namespace com.espertech.esper.runtime.compiler
             references.AddRange(compileLoadContexts);
 
             var collected = AwaitCollected(references);
-            var artifactsAfter = DefaultRepository.Artifacts.Count();
-            var assembliesAfter = DefaultLoadContextAssemblyCount;
+            var assembliesAfter = DefaultLoadContextCompiledAssemblyCount;
 
             TestContext.Out.WriteLine(
                 $"{label}: " +
-                $"default-repository artifacts {artifactsBefore} -> {artifactsAfter}, " +
-                $"default-load-context assemblies {assembliesBefore} -> {assembliesAfter}, " +
+                $"compiled assemblies in the default load context {assembliesBefore} -> {assembliesAfter}, " +
                 $"tracked objects alive {references.Count(_ => _.IsAlive)}/{references.Count} " +
                 $"[{string.Join(",", references.Select((_, i) => _.IsAlive ? i : -1).Where(_ => _ >= 0))}]");
 
             Assert.That(collected, Is.True, "objects produced by a cycle were not collected");
-            Assert.That(assembliesAfter, Is.EqualTo(assembliesBefore), "default load context grew");
-            Assert.That(artifactsAfter, Is.EqualTo(artifactsBefore), "default repository grew");
+            Assert.That(assembliesAfter, Is.EqualTo(assembliesBefore), "compiled assemblies were loaded into the default load context");
         }
 
         private void WithRuntime(Configuration configuration, Action<EPRuntime> action)

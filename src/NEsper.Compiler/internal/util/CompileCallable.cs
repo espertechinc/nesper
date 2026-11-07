@@ -55,7 +55,7 @@ namespace com.espertech.esper.compiler.@internal.util
 			}
 			finally {
 				semaphore.Release();
-				compilableItem.PostCompileLatch.Completed(compilationState.Artifacts);
+				compilableItem.PostCompileLatch.Completed();
 			}
 
 			return new CompilableItemResult();

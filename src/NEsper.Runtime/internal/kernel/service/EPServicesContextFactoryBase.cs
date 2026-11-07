@@ -10,7 +10,6 @@ using System;
 using System.Collections.Generic;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.configuration;
 using com.espertech.esper.common.client.configuration.common;
 using com.espertech.esper.common.client.configuration.runtime;
@@ -117,8 +116,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             var threadLocalManager = container.Resolve<IThreadLocalManager>();
             var objectCopier = container.Resolve<IObjectCopier>();
             var timerFactory = container.Resolve<ITimerFactory>();
-
-            var artifactRepositoryManager = container.Resolve<IArtifactRepositoryManager>();
 
             var runtimeEnvContext = new RuntimeEnvContext();
             var eventProcessingRWLock = rwLockManager.CreateLock("EventProcLock");
@@ -458,7 +455,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 viewFactoryService,
                 viewServicePreviousFactory,
                 xmlFragmentEventTypeFactory,
-                artifactRepositoryManager,
                 objectCopier,
                 lockManager,
                 rwLockManager,

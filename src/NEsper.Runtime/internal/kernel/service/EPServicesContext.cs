@@ -58,7 +58,6 @@ using com.espertech.esper.common.@internal.statement.dispatch;
 using com.espertech.esper.common.@internal.statement.multimatch;
 using com.espertech.esper.common.@internal.statement.resource;
 using com.espertech.esper.common.@internal.util;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.@internal.view.core;
 using com.espertech.esper.common.@internal.view.previous;
 using com.espertech.esper.compat;
@@ -79,7 +78,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 {
 	public class EPServicesContext : EPServicesEvaluation, EPServicesPath
 	{
-		private readonly IArtifactRepositoryManager _artifactRepositoryManager;
 		private readonly DeploymentLoadContexts _deploymentLoadContexts;
 		private readonly IObjectCopier _objectCopier;
 		private readonly ILockManager _lockManager;
@@ -245,13 +243,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		    ViewFactoryService viewFactoryService,
 		    ViewServicePreviousFactory viewServicePreviousFactory,
 		    XMLFragmentEventTypeFactory xmlFragmentEventTypeFactory,
-		    IArtifactRepositoryManager artifactRepositoryManager,
 		    IObjectCopier objectCopier,
 		    ILockManager lockManager,
 		    IReaderWriterLockManager readerWriterLockManager,
 		    IThreadLocalManager threadLocalManager)
 	    {
-		    _artifactRepositoryManager = artifactRepositoryManager;
 		    // A reference no deployment holds.  Binding is strict: a module binds to the exact compile of each
 		    // dependency it was compiled against, so a module deployed next to a different compile of a dependency
 		    // is refused rather than bound to a compile that was never deployed.  A compiled assembly is told apart
@@ -359,8 +355,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
 	    public void Initialize() {
 	    }
-
-	    public IArtifactRepositoryManager ArtifactRepositoryManager => _artifactRepositoryManager;
 
 	    public DeploymentLoadContexts DeploymentLoadContexts => _deploymentLoadContexts;
 
