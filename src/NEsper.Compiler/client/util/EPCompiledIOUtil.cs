@@ -10,20 +10,20 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
-
-using System.Runtime.Loader;
+using System.Text;
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
-using com.espertech.esper.compat.collections;
-using com.espertech.esper.compiler.client.attributes;
-using com.espertech.esper.container;
+using com.espertech.esper.compat.io;
 
 namespace com.espertech.esper.compiler.client.util
 {
 	/// <summary>
-	/// IO-related utilized for <seealso cref="EPCompiled" /></summary>
+	/// IO-related utilized for <seealso cref="EPCompiled" />: writes a compiled module or fire-and-forget query to a
+	/// file and reads it back.  The file holds the manifest and every compiled assembly (name, exported type names and
+	/// image).  Nothing is loaded when reading: the runtime loads the assemblies when it deploys the module or executes
+	/// the query.
+	/// </summary>
 	public class EPCompiledIOUtil
 	{
 		/// <summary>
@@ -46,80 +46,149 @@ namespace com.espertech.esper.compiler.client.util
 		/// </summary>
 		public const string MANIFEST_TARGETHA = "Esper-TargetHA";
 
-		private static Assembly LoadAssembly(byte[] image)
-		{
-			var assemblyLoadContext = AssemblyLoadContext.CurrentContextualReflectionContext;
-			if (assemblyLoadContext == null) {
-				assemblyLoadContext = AssemblyLoadContext.Default;
-			}
-
-			using var stream = new MemoryStream(image);
-			return assemblyLoadContext.LoadFromStream(stream);
-		}
-		
 		/// <summary>
-		/// Reads the assembly into an <seealso cref="EPCompiled" /> compiled for deployment
-		/// into a runtime.
+		/// Identifies a file written by <see cref="Write(EPCompiled, FileInfo)"/>.
 		/// </summary>
-		/// <param name="artifactRepositoryManager">The artifact repository manager</param>
-		/// <param name="fileInfo">The file containing the assembly</param>
+		private const string FILE_MAGIC = "NEsper-EPCompiled";
+
+		/// <summary>
+		/// Version of the file layout; a file of another version is refused.
+		/// </summary>
+		private const int FILE_FORMAT_VERSION = 1;
+
+		/// <summary>
+		/// Reads a compiled module or fire-and-forget query from a file written by
+		/// <see cref="Write(EPCompiled, FileInfo)"/>.
+		/// </summary>
+		/// <param name="file">the file</param>
 		/// <returns>compiled</returns>
-		/// <throws>IOException when the read failed</throws>
-		public static EPCompiled Read(IArtifactRepositoryManager artifactRepositoryManager, FileInfo fileInfo)
+		/// <throws>IOException when the read failed or the file is not a compiled module or query</throws>
+		public static EPCompiled Read(FileInfo file)
 		{
-			var image = File.ReadAllBytes(fileInfo.FullName);
-			var name = AssemblyName.GetAssemblyName(fileInfo.FullName).Name;
-			var unit = new CompiledAssembly(name, image, new EmptySet<string>());
-			var repository = artifactRepositoryManager.DefaultRepository;
-			var artifact = repository.Register(unit);
-			var assembly = artifact.Runtime.Assembly;
-			var attributes = assembly
-				.GetCustomAttributes()
-				.OfType<ManifestPropertyAttribute>()
-				.ToDictionary(_ => _.Name, _ => _.Value);
+			using var stream = file.OpenRead();
+			return Read(stream);
+		}
 
-			var compilerVersion = attributes.Get(MANIFEST_COMPILER_VERSION);
-			if (compilerVersion == null) {
-				throw new IOException("Manifest is missing " + MANIFEST_COMPILER_VERSION);
-			}
-
-			var moduleProvider = attributes.Get(MANIFEST_MODULEPROVIDERCLASSNAME);
-			var queryProvider = attributes.Get(MANIFEST_QUERYPROVIDERCLASSNAME);
-			if (moduleProvider == null && queryProvider == null) {
-				throw new IOException("Manifest is missing both " + MANIFEST_MODULEPROVIDERCLASSNAME + " and " + MANIFEST_QUERYPROVIDERCLASSNAME);
-			}
-
-			var targetHA = false;
-			var types = new Dictionary<string, Type>();
-			foreach (var type in assembly.GetExportedTypes()) {
-				var typeName = type.FullName;
-				if (string.IsNullOrWhiteSpace(typeName)) {
-					throw new InvalidDataException("type found in assembly without FullName");
+		/// <summary>
+		/// Reads a compiled module or fire-and-forget query from a stream holding what
+		/// <see cref="Write(EPCompiled, Stream)"/> wrote.  The stream is left open.
+		/// </summary>
+		/// <param name="stream">the stream</param>
+		/// <returns>compiled</returns>
+		/// <throws>IOException when the read failed or the stream does not hold a compiled module or query</throws>
+		public static EPCompiled Read(Stream stream)
+		{
+			try {
+				using var reader = new BinaryReader(stream, Encoding.UTF8, true);
+				var magic = reader.ReadString();
+				if (magic != FILE_MAGIC) {
+					throw new IOException("Not a compiled module or query: the file does not start with '" + FILE_MAGIC + "'");
 				}
 
-				types[typeName] = type;
-			}
+				var version = reader.ReadInt32();
+				if (version != FILE_FORMAT_VERSION) {
+					throw new IOException(
+						"Unsupported compiled module or query file format version " + version +
+						", expected version " + FILE_FORMAT_VERSION);
+				}
 
-			return new EPCompiled(
-				repository,
-				new [] { artifact },
-				new EPCompiledManifest(
-					compilerVersion,
-					moduleProvider,
-					queryProvider,
-					targetHA));
+				EPCompiledManifest manifest;
+				using (var input = new BinaryDataInput(stream)) {
+					manifest = EPCompiledManifest.Read(input);
+				}
+
+				var assemblyCount = ReadCount(reader);
+				var assemblies = new List<CompiledAssembly>(assemblyCount);
+				for (var i = 0; i < assemblyCount; i++) {
+					var name = reader.ReadString();
+					var typeNameCount = ReadCount(reader);
+					var typeNames = new List<string>(typeNameCount);
+					for (var j = 0; j < typeNameCount; j++) {
+						typeNames.Add(reader.ReadString());
+					}
+
+					var imageLength = ReadCount(reader);
+					var image = reader.ReadBytes(imageLength);
+					if (image.Length != imageLength) {
+						throw new EndOfStreamException("Unexpected end of file reading the image of assembly '" + name + "'");
+					}
+
+					assemblies.Add(new CompiledAssembly(name, image, typeNames));
+				}
+
+				return new EPCompiled(
+					null,
+					assemblies.Select(_ => (ICompileArtifact) new DefaultArtifact(_)).ToList(),
+					manifest);
+			}
+			catch (FormatException ex) {
+				throw new IOException("Corrupt compiled module or query: " + ex.Message, ex);
+			}
+			catch (EndOfStreamException ex) {
+				throw new IOException("Truncated compiled module or query: " + ex.Message, ex);
+			}
 		}
 
 		/// <summary>
-        /// Write the compiled to a assembly file. Overwrites the existing assembly file.
-        /// </summary>
-        /// <param name="compiled">compiled</param>
-        /// <param name="file">the target file</param>
-        /// <throws>IOException when the write failed</throws>
-        public static void Write(EPCompiled compiled, FileInfo file)
-        {
-	        foreach (var assembly in compiled.Artifacts) {
-	        }
-        }
+		/// Write the compiled to a file. Overwrites the existing file.
+		/// </summary>
+		/// <param name="compiled">compiled</param>
+		/// <param name="file">the target file</param>
+		/// <throws>IOException when the write failed</throws>
+		public static void Write(
+			EPCompiled compiled,
+			FileInfo file)
+		{
+			using var stream = file.Open(FileMode.Create, FileAccess.Write);
+			Write(compiled, stream);
+		}
+
+		/// <summary>
+		/// Write the compiled to a stream.  The stream is left open.
+		/// </summary>
+		/// <param name="compiled">compiled</param>
+		/// <param name="stream">the target stream</param>
+		/// <throws>IOException when the write failed</throws>
+		public static void Write(
+			EPCompiled compiled,
+			Stream stream)
+		{
+			if (compiled == null) {
+				throw new ArgumentNullException(nameof(compiled));
+			}
+
+			using var writer = new BinaryWriter(stream, Encoding.UTF8, true);
+			writer.Write(FILE_MAGIC);
+			writer.Write(FILE_FORMAT_VERSION);
+			writer.Flush();
+
+			using (var output = new BinaryDataOutput(stream)) {
+				compiled.Manifest.Write(output);
+			}
+
+			writer.Write(compiled.CompiledAssemblies.Count);
+			foreach (var assembly in compiled.CompiledAssemblies) {
+				writer.Write(assembly.Name);
+				writer.Write(assembly.TypeNames.Count);
+				foreach (var typeName in assembly.TypeNames) {
+					writer.Write(typeName);
+				}
+
+				writer.Write(assembly.Image.Length);
+				writer.Write(assembly.Image);
+			}
+
+			writer.Flush();
+		}
+
+		private static int ReadCount(BinaryReader reader)
+		{
+			var count = reader.ReadInt32();
+			if (count < 0) {
+				throw new IOException("Corrupt compiled module or query: negative count " + count);
+			}
+
+			return count;
+		}
 	}
 } // end of namespace
