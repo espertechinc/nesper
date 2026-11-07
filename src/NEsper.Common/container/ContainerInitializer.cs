@@ -117,9 +117,13 @@ namespace com.espertech.esper.container
 #endregion
 
 #region TypeResolverProvider
+            // Application classes only.  Compiled classes are never resolved through this provider (the import
+            // services, the script engines, the serializers and copiers all use it): they resolve through the
+            // compile's path or the deployment's load context, so that a by-name lookup cannot hand out a copy of
+            // a class from a compile the caller was not given.
             if (container.DoesNotHave<TypeResolverProvider>())
                 container.Register<TypeResolverProvider>(
-                    ic => new ArtifactTypeResolverProvider(ic.Resolve<IArtifactRepositoryManager>()),
+                    ic => new TypeResolverProviderDefault(new TypeResolverDefault()),
                     Lifespan.Singleton);
 #endregion
 

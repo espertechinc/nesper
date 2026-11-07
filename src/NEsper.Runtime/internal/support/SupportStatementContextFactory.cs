@@ -39,6 +39,7 @@ namespace com.espertech.esper.runtime.@internal.support
                 null,
                 null,
                 null,
+                null,
                 null);
         }
     }

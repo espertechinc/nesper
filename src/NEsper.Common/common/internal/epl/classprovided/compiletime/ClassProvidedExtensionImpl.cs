@@ -120,6 +120,9 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
 
         public Type FindClassByName(string className)
         {
+            // a nested class may be named Java-style, "Outer$Inner"
+            className = className.Replace('$', '+');
+
             // check inlined classes
             foreach (var clazz in classes) {
                 if (clazz.Name == className || clazz.FullName == className) {
@@ -127,8 +130,14 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
                 }
             }
 
-            // check same-module (create inlined_class) or path classes
+            // check same-module (create inlined_class) or path classes; a nested class is provided under the name
+            // of its outermost class
             var provided = resolver.ResolveClass(className);
+            var nestedIndex = className.IndexOf('+');
+            if (provided == null && nestedIndex > 0) {
+                provided = resolver.ResolveClass(className.Substring(0, nestedIndex));
+            }
+
             if (provided != null) {
                 foreach (var clazz in provided.ClassesMayNull) {
                     if (clazz.Name == className || clazz.FullName == className) {

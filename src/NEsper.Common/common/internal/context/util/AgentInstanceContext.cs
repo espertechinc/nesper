@@ -161,7 +161,7 @@ namespace com.espertech.esper.common.@internal.context.util
 
         public string ModuleName => StatementContext.ModuleName;
 
-        public TypeResolver TypeResolver => ImportServiceRuntime.TypeResolver;
+        public TypeResolver TypeResolver => StatementContext.TypeResolver;
 
         public StatementContextCPPair StatementContextCPPair {
             get {

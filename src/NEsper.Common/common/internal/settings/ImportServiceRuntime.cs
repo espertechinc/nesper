@@ -9,7 +9,6 @@
 using System;
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.configuration;
 using com.espertech.esper.common.client.configuration.common;
 using com.espertech.esper.common.client.util;
@@ -23,7 +22,6 @@ namespace com.espertech.esper.common.@internal.settings
     public class ImportServiceRuntime : ImportServiceBase
     {
         private readonly IDictionary<string, ConfigurationCommonMethodRef> _methodInvocationRef;
-        private readonly IArtifactRepository _artifactRepository;
 
         public ImportServiceRuntime(
             TypeResolverProvider typeResolverProvider,
@@ -34,13 +32,10 @@ namespace com.espertech.esper.common.@internal.settings
             TimeZoneInfo timeZone,
             IDictionary<string, ConfigurationCommonMethodRef> methodInvocationRef,
             IList<Import> imports,
-            IList<Import> annotationImports,
-            IArtifactRepository artifactRepositoryDefault)
+            IList<Import> annotationImports)
             : base(typeResolverProvider, resourceManager, transientConfiguration, timeAbacus, eventTypeAutoNames)
         {
             TimeZone = timeZone;
-
-            _artifactRepository = artifactRepositoryDefault;
             _methodInvocationRef = methodInvocationRef;
 
             try {
@@ -58,9 +53,6 @@ namespace com.espertech.esper.common.@internal.settings
         }
 
         public TimeZoneInfo TimeZone { get; }
-
-        public override TypeResolver TypeResolver => TransientConfigurationResolver
-            .ResolveTypeResolver(_typeResolverProvider, TransientConfiguration, _artifactRepository.TypeResolver);
 
         public ConfigurationCommonMethodRef GetConfigurationMethodRef(string configurationName)
         {

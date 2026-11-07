@@ -422,10 +422,7 @@ namespace com.espertech.esper.regressionlib.suite.expr.clazz
                     compiledQueryReturnZero,
                     $"Required dependency application-inlined class '{ns1}.MyClass' cannot be found");
 
-                // A query cannot use a class that is not on its path.
-                // TODO: the compile fails in Roslyn (CS0246) because EPL validation finds the class through the
-                // import service's by-name lookup over the default repository.  Once that is closed, assert the EPL
-                // validation message instead.
+                // A query cannot use a class that is not on its path: EPL validation does not find it.
                 try {
                     var args = new CompilerArguments(env.Configuration);
                     args.Path.Add(compiledReturnZero);
@@ -434,8 +431,12 @@ namespace com.espertech.esper.regressionlib.suite.expr.clazz
                         args);
                     Assert.Fail("Expected compiling against a class not on the path to fail");
                 }
-                catch (EPCompileException) {
-                    // expected
+                catch (EPCompileException ex) {
+                    SupportMessageAssertUtil.AssertMessage(
+                        ex,
+                        $"Failed to validate select-clause expression '{ns2}.MyClass.DoIt(IntPrimitive)': " +
+                        $"Failed to resolve '{ns2}.MyClass.DoIt' to a property, single-row function, aggregation " +
+                        "function, script, stream or class name");
                 }
 
                 // Compiled against the deployed class, the query runs it.

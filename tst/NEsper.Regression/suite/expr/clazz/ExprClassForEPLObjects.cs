@@ -8,6 +8,9 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.Loader;
+
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.common.@internal.support;
 using com.espertech.esper.compat;
 using com.espertech.esper.regressionlib.framework;
@@ -156,6 +159,14 @@ namespace com.espertech.esper.regressionlib.suite.expr.clazz
                         // to the classpathloader... hence, Java fails, but .NET is expected to function
                         env.SendEventBean(new SupportBean("E1", 1));
                         //AssertMessage(ex, "Unexpected exception in statement 's0'");
+
+                        // the running statement resolves its own deployment's class, not a compile-time copy
+                        var rows = env.Listener("s0").AssertOneGetNewAndReset().Get("myItemProducerScript()");
+                        var elementType = rows.GetType().GetElementType();
+                        ClassicAssert.AreEqual("MyScriptResult", elementType?.Name);
+                        StringAssert.StartsWith(
+                            ModuleLoadContext.NAME_PREFIX,
+                            AssemblyLoadContext.GetLoadContext(elementType.Assembly)?.Name);
                     });
 
                 env.UndeployAll();

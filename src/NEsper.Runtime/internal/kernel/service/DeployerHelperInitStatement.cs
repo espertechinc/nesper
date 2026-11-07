@@ -344,7 +344,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				dispatchChildView,
 				services.FilterService,
 				services.SchedulingService,
-				services.InternalEventRouteDest
+				services.InternalEventRouteDest,
+				moduleTypeResolver
 			);
 
 			foreach (var readyCallback in epInitServices.ReadyCallbacks) {
