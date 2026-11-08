@@ -59,7 +59,7 @@ namespace com.espertech.esper.common.@internal.compile.compiler
                     assemblies = _assemblies.Values.ToList();
                 }
 
-                return assemblies.Select(_ => _.MetadataReference).ToList();
+                return assemblies.Select(CompiledAssemblyMetadataReferences.Get).ToList();
             }
         }
     }
