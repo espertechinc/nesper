@@ -44,7 +44,7 @@ namespace com.espertech.esper.compiler.@internal.util
 
 			// load underlying class of Json types
 			foreach (var jsonEventType in _eventTypes.OfType<JsonEventType>()) {
-				var classLoader = new ArtifactTypeResolver(_loadContext, parentTypeResolver);
+				var classLoader = new ModuleTypeResolver(_loadContext, parentTypeResolver);
 				jsonEventType.Initialize(classLoader);
 			}
 		}

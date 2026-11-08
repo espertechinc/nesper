@@ -16,7 +16,7 @@ using com.espertech.esper.compat;
 
 namespace com.espertech.esper.common.@internal.epl.classprovided.core
 {
-    public class ClassProvidedImportTypeResolver : ArtifactTypeResolver
+    public class ClassProvidedImportTypeResolver : ModuleTypeResolver
     {
         private readonly PathRegistry<string, ClassProvided> _pathRegistry;
         private NameAndModule[] _imported;
@@ -57,4 +57,4 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.core
             return base.ResolveType(typeName, resolve);
         }
     }
-} // end of namespace
+} // end of namespace

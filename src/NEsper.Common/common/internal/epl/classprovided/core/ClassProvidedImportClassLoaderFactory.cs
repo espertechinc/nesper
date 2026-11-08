@@ -21,7 +21,7 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.core
             PathRegistry<string, ClassProvided> classProvidedPathRegistry)
         {
             if (classProvidedPathRegistry.IsEmpty()) {
-                return new ArtifactTypeResolver(loadContext, parentTypeResolver);
+                return new ModuleTypeResolver(loadContext, parentTypeResolver);
             }
 
             return new ClassProvidedImportTypeResolver(
@@ -30,4 +30,4 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.core
                 classProvidedPathRegistry);
         }
     }
-} // end of namespace
+} // end of namespace
