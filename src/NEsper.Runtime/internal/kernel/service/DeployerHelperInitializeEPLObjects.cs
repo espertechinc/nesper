@@ -10,7 +10,6 @@ using System;
 using System.Collections.Generic;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.@internal.collection;
 using com.espertech.esper.common.@internal.compile.stage1.spec;
 using com.espertech.esper.common.@internal.context.compile;
@@ -151,10 +150,10 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			// initialize module class-provided create-class
 			IDictionary<string, ClassProvided> moduleClasses = new Dictionary<string, ClassProvided>();
 			var classProvidedCollectorRuntime = new ClassProvidedCollectorRuntime(moduleClasses);
-			var artifactRepositoryManager = services.ArtifactRepositoryManager;
-			var artifactRepository = artifactRepositoryManager.DefaultRepository;
+			// create-class assemblies load into the deployment's own load context, alongside the statements that use them
+			var loadContext = services.DeploymentLoadContexts.Get(deploymentId);
 			try {
-				provider.ModuleProvider.InitializeClassProvided(new EPModuleClassProvidedInitServicesImpl(classProvidedCollectorRuntime, artifactRepository));
+				provider.ModuleProvider.InitializeClassProvided(new EPModuleClassProvidedInitServicesImpl(classProvidedCollectorRuntime, loadContext));
 			}
 			catch (Exception e) {
 				throw new EPException(e);

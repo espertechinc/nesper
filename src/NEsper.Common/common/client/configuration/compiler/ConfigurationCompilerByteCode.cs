@@ -42,6 +42,19 @@ namespace com.espertech.esper.common.client.configuration.compiler
         private int maxMethodsPerClass = 1024;
         private int? threadPoolCompilerCapacity;
         private int threadPoolCompilerNumThreads = 8;
+        private bool singleAssemblyPerModule;
+
+        /// <summary>
+        ///     Returns indicator whether the compiler emits a single assembly for each module instead of one
+        ///     assembly per statement. Statements that must be loadable at compile time (i.e. those defining
+        ///     JSON event types) are still emitted separately. This trades compile parallelism for fewer
+        ///     assemblies to load and track. The default is false.
+        /// </summary>
+        /// <value>indicator</value>
+        public bool IsSingleAssemblyPerModule {
+            get => singleAssemblyPerModule;
+            set => singleAssemblyPerModule = value;
+        }
 
         /// <summary>
         ///     Returns indicator whether the binary class code should include debug symbols

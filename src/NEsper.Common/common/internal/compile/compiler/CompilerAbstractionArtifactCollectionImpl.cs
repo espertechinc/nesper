@@ -6,34 +6,60 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
-using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
-using com.espertech.esper.compat.collections;
+using com.espertech.esper.common.client;
 
 namespace com.espertech.esper.common.@internal.compile.compiler
 {
     public class CompilerAbstractionArtifactCollectionImpl : CompilerAbstractionArtifactCollection
     {
-        private readonly ISet<IArtifact> _artifacts = new HashSet<IArtifact>();
+        private readonly Dictionary<string, CompiledAssembly> _artifacts = new Dictionary<string, CompiledAssembly>();
 
-        public ICollection<IArtifact> Artifacts => _artifacts;
-
-        public void Add(IEnumerable<IArtifact> artifacts)
-        {
-            _artifacts.AddAll(artifacts);
+        /// <summary>
+        /// Returns a snapshot of the assemblies.  Statements compile concurrently on the compiler thread pool,
+        /// so all changes go through <see cref="Add(CompiledAssembly)"/> and <see cref="Remove"/>.
+        /// </summary>
+        public ICollection<CompiledAssembly> Artifacts {
+            get {
+                lock (_artifacts) {
+                    return new List<CompiledAssembly>(_artifacts.Values);
+                }
+            }
         }
 
-        public void Add(IArtifact artifact)
+        public void Add(IEnumerable<CompiledAssembly> artifacts)
         {
-            _artifacts.Add(artifact);
+            lock (_artifacts) {
+                foreach (var artifact in artifacts) {
+                    AddUnlocked(artifact);
+                }
+            }
         }
 
-        public void Remove(IArtifact artifact)
+        public void Add(CompiledAssembly artifact)
         {
-            _artifacts.Remove(artifact);
+            lock (_artifacts) {
+                AddUnlocked(artifact);
+            }
+        }
+
+        public void Remove(CompiledAssembly artifact)
+        {
+            if (artifact == null) {
+                return;
+            }
+
+            lock (_artifacts) {
+                _artifacts.Remove(artifact.Name);
+            }
+        }
+
+        private void AddUnlocked(CompiledAssembly artifact)
+        {
+            if (artifact != null) {
+                _artifacts.TryAdd(artifact.Name, artifact);
+            }
         }
     }
 } // end of namespace

@@ -9,46 +9,34 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-
-using com.espertech.esper.common.client.artifact;
 
 namespace com.espertech.esper.common.client
 {
     /// <summary>
-    ///     The assembly of a compile EPL module or EPL fire-and-forget query.
+    ///     The assemblies of a compiled EPL module or EPL fire-and-forget query.  This is a value: it holds the
+    ///     assembly images, not loaded assemblies.  A runtime loads them into a load context of its own when it
+    ///     deploys the module or executes the query.
     /// </summary>
     public class EPCompiled
     {
         /// <summary>
         ///     Ctor.
         /// </summary>
-        /// <param name="artifacts">assemblies containing classes</param>
+        /// <param name="compiledAssemblies">the compiled assemblies</param>
         /// <param name="manifest">the manifest</param>
         public EPCompiled(
-            IArtifactRepository artifactRepository,
-            ICollection<ICompileArtifact> artifacts,
+            IEnumerable<CompiledAssembly> compiledAssemblies,
             EPCompiledManifest manifest)
         {
-            ArtifactRepository = artifactRepository;
-            Artifacts = artifacts;
+            CompiledAssemblies = (compiledAssemblies ?? throw new ArgumentNullException(nameof(compiledAssemblies)))
+                .ToList();
             Manifest = manifest;
         }
 
         /// <summary>
-        /// Returns the artifact repository.
+        ///     Returns the compiled assemblies (name, image and type names), without loading them.
         /// </summary>
-        public IArtifactRepository ArtifactRepository { get; set; }
-
-        /// <summary>
-        ///     Returns a set of assemblies.
-        /// </summary>
-        public IEnumerable<Assembly> Assemblies => Artifacts.Select(_ => _.Runtime.Assembly);
-
-        /// <summary>
-        ///     Returns a set of compiled artifacts.
-        /// </summary>
-        public ICollection<ICompileArtifact> Artifacts { get; }
+        public IReadOnlyList<CompiledAssembly> CompiledAssemblies { get; }
 
         /// <summary>
         ///     Returns a manifest object

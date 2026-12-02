@@ -58,7 +58,6 @@ using com.espertech.esper.common.@internal.statement.dispatch;
 using com.espertech.esper.common.@internal.statement.multimatch;
 using com.espertech.esper.common.@internal.statement.resource;
 using com.espertech.esper.common.@internal.util;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.@internal.view.core;
 using com.espertech.esper.common.@internal.view.previous;
 using com.espertech.esper.compat;
@@ -79,7 +78,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 {
 	public class EPServicesContext : EPServicesEvaluation, EPServicesPath
 	{
-		private readonly IArtifactRepositoryManager _artifactRepositoryManager;
+		private readonly DeploymentLoadContexts _deploymentLoadContexts;
 		private readonly IObjectCopier _objectCopier;
 		private readonly ILockManager _lockManager;
 		private readonly IReaderWriterLockManager _readerWriterLockManager;
@@ -244,13 +243,27 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		    ViewFactoryService viewFactoryService,
 		    ViewServicePreviousFactory viewServicePreviousFactory,
 		    XMLFragmentEventTypeFactory xmlFragmentEventTypeFactory,
-		    IArtifactRepositoryManager artifactRepositoryManager,
 		    IObjectCopier objectCopier,
 		    ILockManager lockManager,
 		    IReaderWriterLockManager readerWriterLockManager,
 		    IThreadLocalManager threadLocalManager)
 	    {
-		    _artifactRepositoryManager = artifactRepositoryManager;
+		    // A reference no deployment holds.  Binding is strict: a module binds to the exact compile of each
+		    // dependency it was compiled against, so a module deployed next to a different compile of a dependency
+		    // is refused rather than bound to a compile that was never deployed.  A compiled assembly is told apart
+		    // from any other unknown assembly by its name, so the error can explain it.
+		    _deploymentLoadContexts = new DeploymentLoadContexts(
+			    assemblyName => {
+				    if (!CompiledAssembly.IsCompiledAssemblyName(assemblyName.Name)) {
+					    return null;
+				    }
+
+				    throw new EPException(
+					    "Assembly '" + assemblyName.Name + "' is not part of the deployment or of any deployment it " +
+					    "depends on: the module was compiled against a different compile of a module on its path " +
+					    "than the one deployed. Deploy the compile the module was built against, or recompile the " +
+					    "module against the deployed one");
+			    });
 		    _objectCopier = objectCopier;
 		    _lockManager = lockManager;
 		    _readerWriterLockManager = readerWriterLockManager;
@@ -337,12 +350,13 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 	    public void Destroy()
 	    {
 		    _epServicesHA?.Destroy();
+		    _deploymentLoadContexts.Dispose();
 	    }
 
 	    public void Initialize() {
 	    }
 
-	    public IArtifactRepositoryManager ArtifactRepositoryManager => _artifactRepositoryManager;
+	    public DeploymentLoadContexts DeploymentLoadContexts => _deploymentLoadContexts;
 
 	    public IObjectCopier ObjectCopier => _objectCopier;
 

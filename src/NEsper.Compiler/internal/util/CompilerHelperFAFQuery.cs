@@ -75,7 +75,8 @@ namespace com.espertech.esper.compiler.@internal.util
 #endif
 
 			var ctx = new CompilerAbstractionCompilationContext(compileTimeServices, path.Compileds);
-			compileTimeServices.CompilerAbstraction.CompileClasses(classes, ctx, compilerState);
+			var artifact = compileTimeServices.CompilerAbstraction.CompileClasses(classes, ctx, compilerState);
+			compilerState.Add(artifact);
 
 #if NOT_DOTNET
 			// remove path create-class class-provided byte code

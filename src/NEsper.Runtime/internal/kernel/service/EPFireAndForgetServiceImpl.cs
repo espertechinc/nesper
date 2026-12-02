@@ -49,27 +49,42 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
         public EPFireAndForgetPreparedQuery PrepareQuery(EPCompiled compiled)
         {
-            var fafProvider = EPRuntimeHelperFAF.QueryMethod(compiled, _services);
-            var queryMethodProvider = fafProvider.QueryMethodProvider;
-            EPRuntimeHelperFAF.ValidateSubstitutionParams(queryMethodProvider);
-            var queryMethod = queryMethodProvider.QueryMethod;
-            var prepared =
-                queryMethod.ReadyPrepared(_services.StatementContextRuntimeServices);
-            return new EPPreparedQueryImpl(_serviceStatusProvider, queryMethodProvider, prepared, _services);
+            var artifactScope = new FAFQueryArtifactScope(compiled, _services.DeploymentLoadContexts);
+            try {
+                var fafProvider = EPRuntimeHelperFAF.QueryMethod(artifactScope.Compiled, artifactScope.LoadContext, _services);
+                var queryMethodProvider = fafProvider.QueryMethodProvider;
+                EPRuntimeHelperFAF.ValidateSubstitutionParams(queryMethodProvider);
+                var queryMethod = queryMethodProvider.QueryMethod;
+                var prepared =
+                    queryMethod.ReadyPrepared(_services.StatementContextRuntimeServices);
+                return new EPPreparedQueryImpl(_serviceStatusProvider, queryMethodProvider, prepared, _services, artifactScope);
+            }
+            catch (Exception) {
+                artifactScope.Dispose();
+                throw;
+            }
         }
 
         public EPFireAndForgetPreparedQueryParameterized PrepareQueryWithParameters(EPCompiled compiled)
         {
-            var fafProvider = EPRuntimeHelperFAF.QueryMethod(compiled, _services);
-            var queryMethodProvider = fafProvider.QueryMethodProvider;
-            var queryMethod = queryMethodProvider.QueryMethod;
-            var prepared =
-                queryMethod.ReadyPrepared(_services.StatementContextRuntimeServices);
-            return new EPFireAndForgetPreparedQueryParameterizedImpl(
-                _serviceStatusProvider,
-                queryMethodProvider.SubstitutionFieldSetter,
-                prepared,
-                queryMethodProvider.QueryInformationals);
+            var artifactScope = new FAFQueryArtifactScope(compiled, _services.DeploymentLoadContexts);
+            try {
+                var fafProvider = EPRuntimeHelperFAF.QueryMethod(artifactScope.Compiled, artifactScope.LoadContext, _services);
+                var queryMethodProvider = fafProvider.QueryMethodProvider;
+                var queryMethod = queryMethodProvider.QueryMethod;
+                var prepared =
+                    queryMethod.ReadyPrepared(_services.StatementContextRuntimeServices);
+                return new EPFireAndForgetPreparedQueryParameterizedImpl(
+                    _serviceStatusProvider,
+                    queryMethodProvider.SubstitutionFieldSetter,
+                    prepared,
+                    queryMethodProvider.QueryInformationals,
+                    artifactScope);
+            }
+            catch (Exception) {
+                artifactScope.Dispose();
+                throw;
+            }
         }
 
         public EPFireAndForgetQueryResult ExecuteQuery(EPFireAndForgetPreparedQueryParameterized parameterizedQuery)
@@ -110,7 +125,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             EPCompiled compiled,
             ContextPartitionSelector[] contextPartitionSelectors)
         {
-            var fafProvider = EPRuntimeHelperFAF.QueryMethod(compiled, _services);
+            using var artifactScope = new FAFQueryArtifactScope(compiled, _services.DeploymentLoadContexts);
+            var fafProvider = EPRuntimeHelperFAF.QueryMethod(artifactScope.Compiled, artifactScope.LoadContext, _services);
             var queryMethodProvider = fafProvider.QueryMethodProvider;
             EPRuntimeHelperFAF.ValidateSubstitutionParams(queryMethodProvider);
             var queryMethod = queryMethodProvider.QueryMethod;
@@ -120,6 +136,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 queryMethodProvider.SubstitutionFieldSetter,
                 contextPartitionSelectors,
                 _services.ContextManagementService);
+            // the result may still use the query's types after the scope is released, which they outlive (the load
+            // context is unloaded only once they are unreachable), but no assembly can be loaded after that
+            artifactScope.MaterializeAll();
             return new EPQueryResultImpl(result);
         }
     }

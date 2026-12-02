@@ -192,6 +192,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			}
 
 			DeleteFromEventTypeBus(services, deploymentTypes);
+			DeleteFromFilterService(services, deploymentTypes);
 			DeleteFromPathRegistries(services, deploymentId);
 
 			services.TypeResolverParent.Remove(deploymentId);
@@ -218,6 +219,20 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				if (entry.Value.Metadata.BusModifier == EventTypeBusModifier.BUS) {
 					services.EventTypeRepositoryBus.RemoveType(entry.Value);
 				}
+			}
+		}
+
+		/// <summary>
+		/// Removes the deployment's event types from the filter service's type index.  No filters remain for them, but
+		/// the index keeps an (empty) entry per type it has seen, which would otherwise keep the type, and the
+		/// deployment's load context through the type's classes, alive.
+		/// </summary>
+		public static void DeleteFromFilterService(
+			EPServicesContext services,
+			IDictionary<long, EventType> eventTypes)
+		{
+			foreach (var entry in eventTypes) {
+				services.FilterService.RemoveType(entry.Value);
 			}
 		}
 

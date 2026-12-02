@@ -135,6 +135,15 @@
       "timeout": 600000,
       "requiresDatabase": false,
       "description": "View tests"
+    },
+    {
+      "name": "ArtifactLifetime",
+      "filter": "TestCategory=ArtifactLifetime",
+      "testProjectPath": "tst/NEsper.Runtime.Tests",
+      "enabled": true,
+      "timeout": 600000,
+      "requiresDatabase": false,
+      "description": "Compiled artifact / assembly load context leak guards"
     }
   ],
   "isolatedTests": {

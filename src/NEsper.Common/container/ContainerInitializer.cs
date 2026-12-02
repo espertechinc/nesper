@@ -1,4 +1,4 @@
-﻿///////////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////
 // Copyright (C) 2006-2024 Esper Team. All rights reserved.                           /
 // http://esper.codehaus.org                                                          /
 // ---------------------------------------------------------------------------------- /
@@ -100,26 +100,14 @@ namespace com.espertech.esper.container
                 container.Register<ITimerFactory>(
                     ic => new SimpleTimerFactory(), Lifespan.Singleton);
 
-#region ArtifactRepositoryManager            
-            // Register IArtifactRepositoryManager eagerly (used by both runtime and compiler)
-            if (container.DoesNotHave<IArtifactRepositoryManager>())
-                container.Register<IArtifactRepositoryManager>(
-                    ic => {
-                        var baseTypeResolver = ic.Has<TypeResolver>()
-                            ? ic.Resolve<TypeResolver>()
-                            : new TypeResolverDefault();
-                        var assemblyResolver = ic.Has<AssemblyResolver>()
-                            ? ic.Resolve<AssemblyResolver>()
-                            : null;
-                        return new DefaultArtifactRepositoryManager(baseTypeResolver, assemblyResolver);
-                    },
-                    Lifespan.Singleton);
-#endregion
-
 #region TypeResolverProvider
+            // Application classes only.  Compiled classes are never resolved through this provider (the import
+            // services, the script engines, the serializers and copiers all use it): they resolve through the
+            // compile's path or the deployment's load context, so that a by-name lookup cannot hand out a copy of
+            // a class from a compile the caller was not given.
             if (container.DoesNotHave<TypeResolverProvider>())
                 container.Register<TypeResolverProvider>(
-                    ic => new ArtifactTypeResolverProvider(ic.Resolve<IArtifactRepositoryManager>()),
+                    ic => new TypeResolverProviderDefault(new TypeResolverDefault()),
                     Lifespan.Singleton);
 #endregion
 

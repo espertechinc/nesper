@@ -6,10 +6,14 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
+using System;
+using System.Collections.Generic;
+
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.collection;
 using com.espertech.esper.common.@internal.compile.stage1.spec;
 using com.espertech.esper.common.@internal.context.compile;
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.common.@internal.epl.classprovided.core;
 using com.espertech.esper.common.@internal.epl.namedwindow.path;
 using com.espertech.esper.common.@internal.epl.script.core;
@@ -48,8 +52,12 @@ namespace com.espertech.esper.common.@internal.epl.util
             PathRegistry<NameAndParamNum, ExpressionScriptProvided> scriptPathRegistry,
             PathRegistry<string, ClassProvided> classProvidedPathRegistry,
             EventTypeRepositoryImpl eventTypePreconfigured,
-            VariableRepositoryPreconfigured variablePreconfigured)
+            VariableRepositoryPreconfigured variablePreconfigured,
+            IReadOnlyList<CompiledAssembly> compiledAssemblies,
+            IReadOnlyList<ModuleLoadContext> loadContexts)
         {
+            CompiledAssemblies = compiledAssemblies ?? Array.Empty<CompiledAssembly>();
+            LoadContexts = loadContexts ?? Array.Empty<ModuleLoadContext>();
             VariablePathRegistry = variablePathRegistry;
             EventTypePathRegistry = eventTypePathRegistry;
             ExprDeclaredPathRegistry = exprDeclaredPathRegistry;
@@ -84,5 +92,28 @@ namespace com.espertech.esper.common.@internal.epl.util
         public VariableRepositoryPreconfigured VariablePreconfigured { get; }
 
         public string OptionalModuleName { get; }
+
+        /// <summary>
+        /// The compiled assemblies behind the path: for a runtime path, those of its deployments.  Compiles against
+        /// the path reference these.  Empty for a path-cache entry, whose compiled module is itself on the path.
+        /// </summary>
+        public IReadOnlyList<CompiledAssembly> CompiledAssemblies { get; } = Array.Empty<CompiledAssembly>();
+
+        /// <summary>
+        /// The load contexts that the path's types and classes were loaded from: for a runtime path, its deployments'
+        /// contexts (owned by the runtime); for a path-cache entry, the entry's own context.  A compile against the
+        /// path binds references to the path's assemblies through these, so it never loads a second copy.
+        /// </summary>
+        public IReadOnlyList<ModuleLoadContext> LoadContexts { get; private set; } = Array.Empty<ModuleLoadContext>();
+
+        /// <summary>
+        /// Makes this path-cache entry the owner of the load context its types and classes were loaded from.  The
+        /// context lives as long as the entry.
+        /// </summary>
+        /// <param name="loadContext">the context</param>
+        public void OwnLoadContext(ModuleLoadContext loadContext)
+        {
+            LoadContexts = new[] { loadContext };
+        }
     }
 } // end of namespace

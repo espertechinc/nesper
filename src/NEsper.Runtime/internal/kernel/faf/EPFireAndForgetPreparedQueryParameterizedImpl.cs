@@ -19,13 +19,17 @@ namespace com.espertech.esper.runtime.@internal.kernel.faf
     public class EPFireAndForgetPreparedQueryParameterizedImpl : EPFireAndForgetPreparedQueryParameterized
     {
         private readonly Type[] types;
+        private readonly FAFQueryArtifactScope _artifactScope;
 
         public EPFireAndForgetPreparedQueryParameterizedImpl(
             AtomicBoolean serviceProviderStatus,
             FAFQueryMethodAssignerSetter fields,
             FAFQueryMethodSessionPrepared prepared,
-            FAFQueryInformationals queryInformationals)
+            FAFQueryInformationals queryInformationals,
+            FAFQueryArtifactScope artifactScope = null)
         {
+            _artifactScope = artifactScope;
+            artifactScope?.MaterializeAll();
             ServiceProviderStatus = serviceProviderStatus;
             Fields = fields;
             Prepared = prepared;
@@ -142,6 +146,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.faf
         public void Close()
         {
             Prepared.Close();
+            _artifactScope?.Dispose();
         }
     }
 } // end of namespace

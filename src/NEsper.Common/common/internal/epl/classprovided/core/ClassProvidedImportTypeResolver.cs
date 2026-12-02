@@ -8,24 +8,24 @@
 
 using System;
 
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.util;
 using com.espertech.esper.common.@internal.collection;
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.common.@internal.type;
 using com.espertech.esper.compat;
 
 namespace com.espertech.esper.common.@internal.epl.classprovided.core
 {
-    public class ClassProvidedImportTypeResolver : ArtifactTypeResolver
+    public class ClassProvidedImportTypeResolver : ModuleTypeResolver
     {
         private readonly PathRegistry<string, ClassProvided> _pathRegistry;
         private NameAndModule[] _imported;
 
         public ClassProvidedImportTypeResolver(
-            IArtifactRepository artifactRepository,
+            ModuleLoadContext loadContext,
             TypeResolver parent,
             PathRegistry<string, ClassProvided> pathRegistry)
-            : base(artifactRepository, parent)
+            : base(loadContext, parent)
         {
             _pathRegistry = pathRegistry;
         }
@@ -57,4 +57,4 @@ namespace com.espertech.esper.common.@internal.epl.classprovided.core
             return base.ResolveType(typeName, resolve);
         }
     }
-} // end of namespace
+} // end of namespace

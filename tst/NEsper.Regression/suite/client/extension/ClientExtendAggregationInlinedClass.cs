@@ -6,6 +6,7 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
+using System;
 using System.Collections.Generic;
 
 using com.espertech.esper.common.@internal.support;
@@ -292,14 +293,27 @@ namespace com.espertech.esper.regressionlib.suite.client.extension
                 var inlined = INLINEDCLASS_CONCAT.Replace("${NAMESPACE}", ns);
 
                 var eplCreateInlined = "@Name('clazz') @public create " + inlined + ";\n";
-                var path = new RegressionPath();
-                env.Compile(eplCreateInlined.Replace("builder.ToString()", "null"), path);
-
                 var eplSelect = "@name('s0') select concat(TheString) as c0 from SupportBean";
-                var compiledSelect = env.Compile(eplSelect, path);
 
-                env.CompileDeploy(eplCreateInlined);
-                env.Deploy(compiledSelect).AddListener("s0");
+                // Compile the select against a broken stub of the class that is never deployed.
+                var stalePath = new RegressionPath();
+                env.Compile(eplCreateInlined.Replace("builder.ToString()", "null"), stalePath);
+                var compiledSelectStale = env.Compile(eplSelect, stalePath);
+
+                // Deploy the real class.
+                var path = new RegressionPath();
+                env.CompileDeploy(eplCreateInlined, path);
+
+                // Binding is strict: the select was built against the stub, so its deploy is refused rather than
+                // bound by name to the deployed class.  This differs from Esper on purpose.
+                SupportMessageAssertUtil.TryInvalidDeployCause(
+                    env,
+                    compiledSelectStale,
+                    "compiled against a different compile of a module on its path");
+
+                // Recompiled against the deployed class, the select runs the real class, not the stub, which is
+                // still alive in the same namespace.
+                env.CompileDeploy(eplSelect, path).AddListener("s0");
 
                 SendAssertConcat(env, "A", "A");
 
@@ -313,9 +327,10 @@ namespace com.espertech.esper.regressionlib.suite.client.extension
                     "s0",
                     "clazz",
                     EPObjectType.CLASSPROVIDED,
-                    "ConcatAggForge");
+                    $"{ns}.ConcatAggForge");
 
                 env.UndeployAll();
+                GC.KeepAlive(stalePath);
             }
         }
 

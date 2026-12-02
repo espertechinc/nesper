@@ -8,9 +8,9 @@
 
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 
 namespace com.espertech.esper.common.@internal.epl.classprovided.compiletime
 {
-    public delegate void ClassProvidedClassesAdd(IRuntimeArtifact bytes);
+    public delegate void ClassProvidedClassesAdd(CompiledAssembly compiledAssembly);
 } // end of namespace

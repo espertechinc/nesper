@@ -12,8 +12,8 @@ using System.Linq;
 using System.Threading;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.configuration.compiler;
+using com.espertech.esper.common.@internal.bytecodemodel.core;
 using com.espertech.esper.common.@internal.compile.compiler;
 using com.espertech.esper.common.@internal.compile.stage3;
 using com.espertech.esper.compat.concurrency;
@@ -34,6 +34,9 @@ namespace com.espertech.esper.compiler.@internal.util
 		private readonly IFuture<CompilableItemResult>[] _futures;
 		private readonly SemaphoreSlim _semaphore;
 
+		private readonly bool _singleAssemblyPerModule;
+		private readonly List<CodegenClass> _deferredClasses = new List<CodegenClass>();
+
 		internal CompilerPool(
 			int size,
 			ModuleCompileTimeServices compileTimeServices,
@@ -53,6 +56,7 @@ namespace com.espertech.esper.compiler.@internal.util
 			};
 
 			var config = compileTimeServices.Configuration.Compiler.ByteCode;
+			_singleAssemblyPerModule = config.IsSingleAssemblyPerModule;
 			var numThreads = config.ThreadPoolCompilerNumThreads;
 			if (numThreads > 0 && size > 1) {
 				_compilerThreadPool = compilerThreadPoolFactory != null 
@@ -70,17 +74,26 @@ namespace com.espertech.esper.compiler.@internal.util
 		{
 			// We are adding all class-provided classes to the output.
 			// Later we remove the create-class classes.
-			_compilationState.Add(item.ArtifactsProvided.OfType<ICompileArtifact>());
+			_compilationState.Add(item.ArtifactsProvided);
+
+			// When emitting one assembly per module, hold the classes back so that they are compiled together
+			// with the module provider.  Items that have a post-compile step need their assembly to exist (and be
+			// loadable) before the next statement is compiled, so those are still compiled immediately.
+			if (_singleAssemblyPerModule && ReferenceEquals(item.PostCompileLatch, CompilableItemPostCompileLatchDefault.INSTANCE)) {
+				_deferredClasses.AddRange(item.Classes);
+				item.PostCompileLatch.Completed();
+				return;
+			}
 
 			// no thread pool, compile right there
 			if (_compilerThreadPool == null) {
 				try {
 					var context = new CompilerAbstractionCompilationContext(_compileTimeServices, _path);
 					var artifact = _compilerAbstraction.CompileClasses(item.Classes, context, _compilationState);
-					_compilationState.Artifacts.Add(artifact);
+					_compilationState.Add(artifact);
 				}
 				finally {
-					item.PostCompileLatch.Completed(_compilationState.Artifacts);
+					item.PostCompileLatch.Completed();
 				}
 
 				return;
@@ -98,6 +111,12 @@ namespace com.espertech.esper.compiler.@internal.util
 			//semaphore.Acquire();
 			_futures[statementNumber] = _compilerThreadPool.Submit(callable);
 		}
+
+		/// <summary>
+		/// Returns the classes held back for compilation into the module assembly.
+		/// Call after <see cref="ShutdownCollectResults"/>.
+		/// </summary>
+		public IList<CodegenClass> DeferredClasses => _deferredClasses;
 
 		public void ShutdownCollectResults()
 		{

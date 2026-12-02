@@ -12,14 +12,21 @@ namespace com.espertech.esper.common.@internal.context.module
     {
         public static ModuleProviderCLPair Analyze(
             EPCompiled compiled,
+            ModuleLoadContext loadContext,
             TypeResolver typeResolverParent,
             PathRegistry<string, ClassProvided> classProvidedPathRegistry)
         {
             var classLoader = ClassProvidedImportClassLoaderFactory.GetClassLoader(
-                compiled.ArtifactRepository,
+                loadContext,
                 typeResolverParent,
                 classProvidedPathRegistry);
+            return Analyze(compiled, classLoader);
+        }
 
+        private static ModuleProviderCLPair Analyze(
+            EPCompiled compiled,
+            TypeResolver classLoader)
+        {
             var resourceClassName = compiled.Manifest.ModuleProviderClassName;
 
             // load module resource class

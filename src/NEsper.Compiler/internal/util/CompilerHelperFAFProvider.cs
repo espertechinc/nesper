@@ -11,7 +11,6 @@ using System.Collections.Generic;
 using System.Linq;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.util;
 using com.espertech.esper.common.@internal.bytecodemodel.@base;
 using com.espertech.esper.common.@internal.bytecodemodel.core;
@@ -120,7 +119,7 @@ namespace com.espertech.esper.compiler.@internal.util
 			var fafSpec = specCompiled.Raw.FireAndForgetSpec;
 
 			var compilerState = services.CompilerAbstraction.NewArtifactCollection();
-			compilerState.Add(new [] { walkResult.ClassesInlined.Artifact });
+			compilerState.Add(walkResult.ClassesInlined.CompiledAssembly);
 
 			EPCompiledManifest manifest;
 			var classPostfix = IdentifierUtil.GetIdentifierMayStartNumeric(statementName);
@@ -165,8 +164,6 @@ namespace com.espertech.esper.compiler.@internal.util
 			// verify substitution parameters
 			VerifySubstitutionParams(raw.SubstitutionParameters);
 
-			var repository = compileTimeServices.Services.ArtifactRepository;
-			
 			try {
 				manifest = CompileToBytes(query, classPostfix, compilerState, services, args.Path);
 			}
@@ -180,7 +177,8 @@ namespace com.espertech.esper.compiler.@internal.util
 					EmptyList<EPCompileExceptionItem>.Instance);
 			}
 
-			return new EPCompiled(repository, compilerState.Artifacts.OfType<ICompileArtifact>().ToList(), manifest);
+			// the compiled query is a value: it is not tied to a load context
+			return new EPCompiled(compilerState.Artifacts, manifest);
 		}
 
 		private static EPCompiledManifest CompileToBytes(
@@ -334,10 +332,11 @@ namespace com.espertech.esper.compiler.@internal.util
 				
 			var context = new CompilerAbstractionCompilationContext(compileTimeServices, path.Compileds);
 			
-			compileTimeServices.CompilerAbstraction.CompileClasses(
+			var artifact = compileTimeServices.CompilerAbstraction.CompileClasses(
 				Collections.SingletonList(clazz),
 				context,
 				compilerState);
+			compilerState.Add(artifact);
 
 			return CodeGenerationIDGenerator.GenerateClassNameWithNamespace(
 				compileTimeServices.Namespace,

@@ -88,12 +88,16 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			// set variable local version
 			epRuntime.ServicesContext.VariableManagementService.SetLocalVersion();
 
+			// the deployment's assemblies load into a context of its own, unloaded when it is undeployed
+			var deploymentLoadContexts = epRuntime.ServicesContext.DeploymentLoadContexts;
+			var loadContext = deploymentLoadContexts.Create(deploymentId, compiled);
 			try {
 				return DeploySafe(
 					recovery,
 					deploymentId,
 					statementIdFirstStatement,
 					compiled,
+					loadContext,
 					statementNameResolverRuntime,
 					userObjectResolverRuntime,
 					substitutionParameterResolver,
@@ -101,9 +105,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 					epRuntime);
 			}
 			catch (EPDeployException) {
+				deploymentLoadContexts.Remove(deploymentId);
 				throw;
 			}
 			catch (Exception ex) {
+				deploymentLoadContexts.Remove(deploymentId);
 				throw new EPDeployException(ex.Message, ex, -1);
 			}
 		}
@@ -113,6 +119,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			string deploymentId,
 			int statementIdFirstStatement,
 			EPCompiled compiled,
+			ModuleLoadContext loadContext,
 			StatementNameRuntimeOption statementNameResolverRuntime,
 			StatementUserObjectRuntimeOption userObjectResolverRuntime,
 			StatementSubstitutionParameterOption substitutionParameterResolver,
@@ -123,6 +130,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			var deploymentTypeResolver = DeployerHelperResolver.GetTypeResolver(-1, deploymentTypeResolverOption, services);
 			var moduleProvider = ModuleProviderUtil.Analyze(
 				compiled,
+				loadContext,
 				deploymentTypeResolver,
 				services.ClassProvidedPathRegistry);
 			if (moduleProvider.TypeResolver is ClassProvidedImportTypeResolver classProvidedImportClassLoader) {
@@ -134,6 +142,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			// resolve external dependencies
 			var moduleDependencies = moduleProvider.ModuleProvider.ModuleDependencies;
 			var deploymentIdDependencies = ResolveDependencies(-1, moduleDependencies, services);
+			services.DeploymentLoadContexts.AddDependencies(deploymentId, deploymentIdDependencies);
 
 			// initialize EPL objects defined by module
 			var moduleEPLObjects = InitializeEPLObjects(moduleProvider, deploymentId, services);

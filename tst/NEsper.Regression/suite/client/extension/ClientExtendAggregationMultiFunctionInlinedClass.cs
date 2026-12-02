@@ -6,6 +6,7 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -431,17 +432,46 @@ namespace com.espertech.esper.regressionlib.suite.client.extension
                 var ns = NamespaceGenerator.Create();
                 var prefix = INLINEDCLASS_PREFIXMAP.Replace("${NAMESPACE}", ns);
                 var eplCreateInlined = "@name('clazz') @public create " + prefix + ";\n";
-                var path = new RegressionPath();
-                env.Compile(eplCreateInlined, path);
-
                 var epl = "@public @buseventtype create schema PersonEvent(name string, Id string);" +
                           "@name('table') create table TableWithTrie(nameTrie trieState(string));\n" +
                           "into table TableWithTrie select trieEnter(name) as nameTrie from PersonEvent;\n";
-                var compiledTable = env.Compile(epl, path);
 
-                env.CompileDeploy(eplCreateInlined);
-                env.Deploy(compiledTable);
+                // Compile the table against a compile of the class that is never deployed.
+                var stalePath = new RegressionPath();
+                env.Compile(eplCreateInlined, stalePath);
+                var compiledTableStale = env.Compile(epl, stalePath);
 
+                // Deploy a different compile of the class.
+                var path = new RegressionPath();
+                env.CompileDeploy(eplCreateInlined, path);
+
+                // Binding is strict: the table was built against the other compile, so its deploy is refused
+                // rather than bound by name to the deployed class.  This differs from Esper on purpose.
+                SupportMessageAssertUtil.TryInvalidDeployCause(
+                    env,
+                    compiledTableStale,
+                    "compiled against a different compile of a module on its path");
+
+                // Recompiled against the deployed class, the table deploys.  The stale compile is still alive; a
+                // compile references only its own path, so it does not see the stale class.
+                env.CompileDeploy(epl, path);
+                AssertTrie(env, ns);
+                env.Undeploy(env.DeploymentId("table"));
+
+                // The same, compiling against the runtime path.
+                env.Deploy(env.CompileWRuntimePath(epl));
+                AssertTrie(env, ns);
+
+                env.UndeployAll();
+
+                // keep the stale compiles alive throughout, so the recompiles above prove they are not referenced
+                GC.KeepAlive(stalePath);
+            }
+
+            private static void AssertTrie(
+                RegressionEnvironment env,
+                string ns)
+            {
                 MakeSendPerson(env, "Andreas", "P1");
                 MakeSendPerson(env, "Andras", "P2");
                 MakeSendPerson(env, "Andras", "P3");
@@ -461,8 +491,6 @@ namespace com.espertech.esper.regressionlib.suite.client.extension
                     "clazz",
                     EPObjectType.CLASSPROVIDED,
                     $"{ns}.TrieAggForge");
-
-                env.UndeployAll();
             }
         }
 

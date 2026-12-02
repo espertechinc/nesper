@@ -39,7 +39,10 @@ namespace com.espertech.esper.common.@internal.context.aifactory.createclass
                 throw new ExprValidationException("Class '" + _className + "' has already been declared");
             }
 
-            var classProvided = new ClassProvided(_classProvidedPrecompileResult.Artifact, _className);
+            var classProvided = new ClassProvided(
+                _classProvidedPrecompileResult.CompiledAssembly,
+                services.Services.LoadContext,
+                _className);
             var visibility =
                 services.ModuleVisibilityRules.GetAccessModifierInlinedClass(_base, classProvided.ClassName);
             classProvided.ModuleName = _base.ModuleName;

@@ -57,6 +57,18 @@ namespace com.espertech.esper.compat.threading.threadlocal
         private readonly int _instanceId;
 
         /// <summary>
+        /// Source of cache keys.  Unlike indexes, cache keys are never reused.
+        /// </summary>
+        private static long _cacheKeyCounter = 0;
+
+        /// <summary>
+        /// Identifies the value this instance has cached in a thread's <see cref="StaticData.Last"/>.  The index
+        /// cannot serve for that, since a disposed instance's index is reclaimed by the next instance; and the key
+        /// changes when the instance is cleared, so that no thread keeps serving a cleared value.
+        /// </summary>
+        private long _cacheKey;
+
+        /// <summary>
         /// Gets the instance id ... if you really must know.
         /// </summary>
         /// <value>The instance id.</value>
@@ -67,14 +79,14 @@ namespace com.espertech.esper.compat.threading.threadlocal
             internal T[] Table;
             internal int Count;
             internal T   Last;
-            internal int LastIndx;
+            internal long LastKey;
 
             internal StaticData()
             {
                 Table = new T[100];
                 Count = Table.Length;
                 Last = default(T);
-                LastIndx = -1;
+                LastKey = 0;
             }
         }
 
@@ -202,8 +214,11 @@ namespace com.espertech.esper.compat.threading.threadlocal
             set
             {
                 var lInstanceId = _instanceId;
-                var lThreadData = GetThreadData(lInstanceId).Table;
-                lThreadData[lInstanceId] = value;
+                var sThreadData = GetThreadData(lInstanceId);
+                sThreadData.Table[lInstanceId] = value;
+                if (sThreadData.LastKey == Interlocked.Read(ref _cacheKey)) {
+                    sThreadData.Last = value;
+                }
             }
         }
 
@@ -223,7 +238,7 @@ namespace com.espertech.esper.compat.threading.threadlocal
         {
             var sThreadData = _threadData;
             if (sThreadData != null) {
-                if (sThreadData.LastIndx == _instanceId) {
+                if (sThreadData.LastKey == Interlocked.Read(ref _cacheKey)) {
                     return sThreadData.Last;
                 }
             } else {
@@ -244,7 +259,7 @@ namespace com.espertech.esper.compat.threading.threadlocal
                 value = sThreadData.Table[_instanceId] = _dataFactory();
             }
 
-            sThreadData.LastIndx = _instanceId;
+            sThreadData.LastKey = Interlocked.Read(ref _cacheKey);
             sThreadData.Last = value;
             return value;
         }
@@ -278,6 +293,9 @@ namespace com.espertech.esper.compat.threading.threadlocal
                     // remove it, but it needs to be done with a writerLock.
                 }
             }
+
+            // values cached by any thread were cleared from the tables above; retire the key they were cached under
+            Interlocked.Exchange(ref _cacheKey, Interlocked.Increment(ref _cacheKeyCounter));
         }
 
         /// <summary>
@@ -346,6 +364,7 @@ namespace com.espertech.esper.compat.threading.threadlocal
         public FastThreadLocal( Func<T> factory )
         {
             _instanceId = AllocateIndex();
+            _cacheKey = Interlocked.Increment(ref _cacheKeyCounter);
             _dataFactory = factory;
         }
     }

@@ -11,8 +11,8 @@ using System.Linq;
 using System.Reflection;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.util;
+using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.common.@internal.context.util;
 using com.espertech.esper.common.@internal.@event.json.core;
 using com.espertech.esper.compat;
@@ -26,16 +26,16 @@ namespace com.espertech.esper.compiler.@internal.util
 		private readonly CountDownLatch _latch = new CountDownLatch(1);
 		private readonly ICollection<EventType> _eventTypes;
 		private readonly TypeResolver parentTypeResolver;
-		private IArtifactRepository _artifactRepository;
+		private readonly ModuleLoadContext _loadContext;
 
 		public CompilableItemPostCompileLatchJson(
 			ICollection<EventType> eventTypes,
 			TypeResolver parentTypeResolver,
-			IArtifactRepository artifactRepository)
+			ModuleLoadContext loadContext)
 		{
 			_eventTypes = eventTypes;
 			this.parentTypeResolver = parentTypeResolver;
-			_artifactRepository = artifactRepository;
+			_loadContext = loadContext;
 		}
 
 		public void AwaitAndRun()
@@ -44,12 +44,12 @@ namespace com.espertech.esper.compiler.@internal.util
 
 			// load underlying class of Json types
 			foreach (var jsonEventType in _eventTypes.OfType<JsonEventType>()) {
-				var classLoader = new ArtifactTypeResolver(_artifactRepository, parentTypeResolver);
+				var classLoader = new ModuleTypeResolver(_loadContext, parentTypeResolver);
 				jsonEventType.Initialize(classLoader);
 			}
 		}
 
-		public void Completed(IEnumerable<IArtifact> artifacts)
+		public void Completed()
 		{
 			_latch.CountDown();
 		}

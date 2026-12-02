@@ -11,7 +11,7 @@ using System.Collections.Generic;
 using System.Reflection;
 
 using Antlr4.Runtime.Tree;
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.compile.stage1;
 using com.espertech.esper.common.@internal.compile.stage1.spec;
 using com.espertech.esper.common.@internal.compile.stage1.specmapper;
@@ -121,11 +121,11 @@ namespace com.espertech.esper.compiler.@internal.util
 			InlinedClassInspectionOption option,
 			StatementCompileTimeServices compileTimeServices)
 		{
-			Consumer<IArtifact> compileResultConsumer = null;
+			Consumer<CompiledAssembly> compileResultConsumer = null;
 			if (option != null) {
-				compileResultConsumer = artifact => {
+				compileResultConsumer = compiledAssembly => {
 					//ClassFile[] files = ((List<ClassFile>) compilerResult).toArray(new ClassFile[0]);
-					option.Visit(new InlinedClassInspectionContext(artifact));
+					option.Visit(new InlinedClassInspectionContext(compiledAssembly));
 				};
 			}
 			

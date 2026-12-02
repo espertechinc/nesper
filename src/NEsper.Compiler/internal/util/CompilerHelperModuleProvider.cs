@@ -12,7 +12,6 @@ using System.Linq;
 using System.Threading;
 
 using com.espertech.esper.common.client;
-using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.client.collection;
 using com.espertech.esper.common.client.meta;
 using com.espertech.esper.common.client.module;
@@ -77,9 +76,7 @@ namespace com.espertech.esper.compiler.@internal.util
 		{
 			var compilerAbstraction = compileTimeServices.CompilerAbstraction;
 			var compilationState = compilerAbstraction.NewArtifactCollection();
-			var container = compileTimeServices.Configuration.Container;
-			var artifactRepository = container.Resolve<IArtifactRepositoryManager>().DefaultRepository;
-			
+
 			EPCompiledManifest manifest;
 			try {
 				manifest = CompileToArtifact(
@@ -90,8 +87,7 @@ namespace com.espertech.esper.compiler.@internal.util
 					moduleProperties,
 					compileTimeServices,
 					compilerOptions,
-					path,
-					artifactRepository);
+					path);
 			}
 			catch (EPCompileException) {
 				throw;
@@ -103,8 +99,8 @@ namespace com.espertech.esper.compiler.@internal.util
 					EmptyList<EPCompileExceptionItem>.Instance);
 			}
 
-			var artifacts = compilationState.Artifacts.OfType<ICompileArtifact>().ToList();
-			var compiled = new EPCompiled(artifactRepository, artifacts, manifest);
+			// the compiled module is a value: it is not tied to a load context
+			var compiled = new EPCompiled(compilationState.Artifacts, manifest);
 			if (compilerOptions.PathCache != null) {
 				try {
 					((CompilerPathCacheImpl)compilerOptions.PathCache).Put(
@@ -138,8 +134,7 @@ namespace com.espertech.esper.compiler.@internal.util
 			IDictionary<ModuleProperty, object> moduleProperties,
 			ModuleCompileTimeServices compileTimeServices,
 			CompilerOptions compilerOptions,
-			CompilerPath path,
-			IArtifactRepository artifactRepository)
+			CompilerPath path)
 		{
 			var moduleAssignedName = optionalModuleName ?? Guid.NewGuid().ToString();
 			var moduleIdentPostfix = IdentifierUtil.GetIdentifierMayStartNumeric(moduleAssignedName);
@@ -181,8 +176,7 @@ namespace com.espertech.esper.compiler.@internal.util
 							statementNumber,
 							statementNames,
 							compileTimeServices,
-							compilerOptions,
-							artifactRepository);
+							compilerOptions);
 						
 						className = compilableItem.ProviderClassName;
 
@@ -276,10 +270,10 @@ namespace com.espertech.esper.compiler.@internal.util
 				compilationState,
 				compileTimeServices,
 				path.Compileds,
-				artifactRepository,
+				compilerPool.DeferredClasses,
 				out var moduleArtifact);
 
-			compilationState.Artifacts.Add(moduleArtifact);
+			compilationState.Add(moduleArtifact);
 
 			// remove path create-class class-provided artifacts
 			compileTimeServices.ClassProvidedCompileTimeResolver.RemoveFrom(compilationState.Remove);
@@ -292,7 +286,7 @@ namespace com.espertech.esper.compiler.@internal.util
 				compileTimeServices.StateMgmtSettingsProvider.Spec(
 					fabricStatements,
 					compileTimeServices,
-					new IArtifact[] { moduleArtifact });
+					new[] { moduleArtifact });
 			}
 
 			// create manifest
@@ -312,8 +306,8 @@ namespace com.espertech.esper.compiler.@internal.util
 			CompilerAbstractionArtifactCollection compilationState,
 			ModuleCompileTimeServices compileTimeServices,
 			IList<EPCompiled> path,
-			IArtifactRepository artifactRepository,
-			out ICompileArtifact artifact)
+			IList<CodegenClass> deferredClasses,
+			out CompiledAssembly artifact)
 		{
 			var serializerFactory = compileTimeServices.SerializerFactory;
 			
@@ -512,8 +506,11 @@ namespace com.espertech.esper.compiler.@internal.util
 			
 			var context = new CompilerAbstractionCompilationContext(compileTimeServices, path);
 			
+			// statement classes held back by the compiler pool (single-assembly-per-module) share this assembly
+			IList<CodegenClass> moduleClasses = new List<CodegenClass>(deferredClasses) { clazz };
+
 			artifact = compilerAbstraction.CompileClasses(
-				Collections.SingletonList(clazz),
+				moduleClasses,
 				context,
 				compilationState);
 
@@ -1437,6 +1434,9 @@ namespace com.espertech.esper.compiler.@internal.util
 				}
 			}
 
+			// the entry holds this compile's event types and classes, which were loaded from the compile's load
+			// context, so the entry owns that context from here on
+			pathable.OwnLoadContext(svc.TransferLoadContext());
 			return pathable;
 		}
 	}

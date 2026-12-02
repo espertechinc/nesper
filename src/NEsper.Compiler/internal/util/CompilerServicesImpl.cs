@@ -11,10 +11,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
-#if NETCOREAPP3_0_OR_GREATER
 using System.Runtime.Loader;
-#endif
 
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
 using com.espertech.esper.common.@internal.bytecodemodel.@base;
 using com.espertech.esper.common.@internal.bytecodemodel.core;
@@ -103,14 +102,14 @@ namespace com.espertech.esper.compiler.@internal.util
             return capsuleClass.TargetType;
         }
 
-        public ICompileArtifact Compile(CompileRequest request)
+        public CompiledAssembly Compile(CompileRequest request)
         {
             var services = request.ModuleCompileTimeServices;
             var configuration = services.Configuration;
-            var repository = services.ArtifactRepository;
+            var references = services.CompileReferences;
 
             var compiler = new RoslynCompiler(services.MetadataReferenceResolver,GetCoreAssemblies)
-                .WithMetaDataReferences(repository.AllMetadataReferences)
+                .WithMetaDataReferences(references.MetadataReferences)
                 .WithMetaDataReferences(services.MetadataReferenceProvider?.Invoke())
                 .WithDebugOptimization(configuration.Compiler.IsDebugOptimization)
                 .WithCodeLogging(configuration.Compiler.Logging.IsEnableCode)
@@ -120,16 +119,12 @@ namespace com.espertech.esper.compiler.@internal.util
                         .Select(_ => new RoslynCompiler.SourceBasic(_.ClassName, _.Code))
                         .ToList<RoslynCompiler.Source>());
 
-            return repository.Register(compiler.Compile());
+            return services.AddCompiledAssembly(compiler.Compile());
         }
 
         private static IEnumerable<Assembly> GetCoreAssemblies()
         {
-#if NETCOREAPP3_0_OR_GREATER
             return AssemblyLoadContext.Default.Assemblies;
-#else
-            return AppDomain.CurrentDomain.GetAssemblies();
-#endif
         }
     }
 } // end of namespace

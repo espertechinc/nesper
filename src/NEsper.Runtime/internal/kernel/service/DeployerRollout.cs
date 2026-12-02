@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.runtime.client;
 
@@ -42,13 +43,30 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				}
 			}
 
+			// per-deployment: create the load context its assemblies load into, unloaded with the deployment (as
+			// deploy does)
+			var deploymentLoadContexts = runtime.ServicesContext.DeploymentLoadContexts;
+			var compileds = new EPCompiled[items.Length];
+			var loadContexts = new ModuleLoadContext[items.Length];
+			for (var i = 0; i < items.Length; i++) {
+				compileds[i] = items[i].Compiled;
+				try {
+					loadContexts[i] = deploymentLoadContexts.Create(deploymentIds[i], compileds[i]);
+				}
+				catch (Exception) {
+					RolloutCleanClassloader(deploymentIds, runtime.ServicesContext);
+					throw;
+				}
+			}
+
 			// per-deployment: obtain module providers
 			var moduleProviders = new ModuleProviderCLPair[items.Length];
 			for (var i = 0; i < items.Length; i++) {
 				var classLoader = DeployerHelperResolver.GetTypeResolver(i, items[i].Options.DeploymentTypeResolverOption, runtime.ServicesContext);
 				try {
 					moduleProviders[i] = ModuleProviderUtil.Analyze(
-						items[i].Compiled,
+						compileds[i],
+						loadContexts[i],
 						classLoader,
 						runtime.ServicesContext.ClassProvidedPathRegistry);
 				}
@@ -150,7 +168,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 					runtime.ServicesContext.DeploymentRecoveryService.Add(
 						deploymentIds[i],
 						stmtLightweights[i].StatementIdFirstStatement,
-						items[i].Compiled,
+						compileds[i],
 						recoveryInformation.StatementUserObjectsRuntime,
 						recoveryInformation.StatementNamesWhenProvidedByAPI,
 						stmtLightweights[i].SubstitutionParameters,
@@ -171,6 +189,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		{
 			for (var i = 0; i < deploymentIds.Length; i++) {
 				services.TypeResolverParent.Remove(deploymentIds[i]);
+				services.DeploymentLoadContexts.Remove(deploymentIds[i]);
 			}
 		}
 
@@ -246,6 +265,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 		{
 			var moduleDependencies = moduleProvider.ModuleProvider.ModuleDependencies;
 			var deploymentIdDependencies = DeployerHelperResolver.ResolveDependencies(rolloutItemNumber, moduleDependencies, services);
+			services.DeploymentLoadContexts.AddDependencies(deploymentId, deploymentIdDependencies);
 
 			// initialize EPL objects defined by module
 			var moduleEPLObjects = InitializeEPLObjects(moduleProvider, deploymentId, services);

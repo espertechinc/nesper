@@ -66,6 +66,7 @@ namespace com.espertech.esper.common.@internal.context.util
     {
         private IList<StatementFinalizeCallback> finalizeCallbacks;
         private AgentInstanceScriptContext defaultAgentInstanceScriptContext;
+        private readonly TypeResolver _moduleTypeResolver;
 
         public StatementContext(
             ContextRuntimeDescriptor contextRuntimeDescriptor,
@@ -88,8 +89,10 @@ namespace com.espertech.esper.common.@internal.context.util
             UpdateDispatchView updateDispatchView,
             FilterService filterService,
             SchedulingService schedulingService,
-            InternalEventRouteDest internalEventRouteDest)
+            InternalEventRouteDest internalEventRouteDest,
+            TypeResolver moduleTypeResolver)
         {
+            _moduleTypeResolver = moduleTypeResolver;
             ContextRuntimeDescriptor = contextRuntimeDescriptor;
             DeploymentId = deploymentId;
             StatementId = statementId;
@@ -231,7 +234,12 @@ namespace com.espertech.esper.common.@internal.context.util
 
         public StatementInformationalsRuntime StatementInformationals { get; }
 
-        public TypeResolver TypeResolver => ImportServiceRuntime.TypeResolver;
+        /// <summary>
+        /// Resolves types for the statement at runtime (for example a script's host.resolveType): the deployment's
+        /// own load context and the path classes it imports, then application classes.  Falls back to the import
+        /// service, which resolves application classes only, when the statement has no module type resolver.
+        /// </summary>
+        public TypeResolver TypeResolver => _moduleTypeResolver ?? ImportServiceRuntime.TypeResolver;
 
         public virtual object FilterReboolConstant {
             get => null;

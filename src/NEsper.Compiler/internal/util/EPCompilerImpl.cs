@@ -85,22 +85,28 @@ namespace com.espertech.esper.compiler.@internal.util
 
                 // get compile services
                 var compileTimeServices = GetCompileTimeServices(arguments, moduleName, moduleUses, false);
-                AddModuleImports(module.Imports, compileTimeServices);
+                try {
+                    AddModuleImports(module.Imports, compileTimeServices);
 
-                IDictionary<ModuleProperty, object> moduleProperties = EmptyDictionary<ModuleProperty, object>.Instance;
-                if (arguments.Configuration.Compiler.ByteCode.IsAttachModuleEPL) {
-                    moduleProperties = new Dictionary<ModuleProperty, object>();
-                    moduleProperties[ModuleProperty.MODULETEXT] = epl;
+                    IDictionary<ModuleProperty, object> moduleProperties =
+                        EmptyDictionary<ModuleProperty, object>.Instance;
+                    if (arguments.Configuration.Compiler.ByteCode.IsAttachModuleEPL) {
+                        moduleProperties = new Dictionary<ModuleProperty, object>();
+                        moduleProperties[ModuleProperty.MODULETEXT] = epl;
+                    }
+
+                    // compile
+                    return CompilerHelperModuleProvider.Compile(
+                        compilables,
+                        moduleName,
+                        moduleProperties,
+                        compileTimeServices,
+                        arguments.Options,
+                        arguments.Path);
                 }
-
-                // compile
-                return CompilerHelperModuleProvider.Compile(
-                    compilables,
-                    moduleName,
-                    moduleProperties,
-                    compileTimeServices,
-                    arguments.Options,
-                    arguments.Path);
+                finally {
+                    compileTimeServices.DisposeLoadContext();
+                }
             }
             catch (EPCompileException) {
                 throw;
@@ -131,6 +137,7 @@ namespace com.espertech.esper.compiler.@internal.util
             try {
                 var arguments = new CompilerArguments(configuration);
                 var compileTimeServices = GetCompileTimeServices(arguments, null, null, false);
+                compileTimeServices.DisposeLoadContext();
                 var mapEnv = new StatementSpecMapEnv(
                     compileTimeServices.SerializerFactory,
                     compileTimeServices.ImportServiceCompileTime,
@@ -173,6 +180,20 @@ namespace com.espertech.esper.compiler.@internal.util
 
             // get compile services
             var compileTimeServices = GetCompileTimeServices(arguments, moduleName, moduleUses, false);
+            try {
+                return Compile(module, arguments, moduleName, compileTimeServices);
+            }
+            finally {
+                compileTimeServices.DisposeLoadContext();
+            }
+        }
+
+        private EPCompiled Compile(
+            Module module,
+            CompilerArguments arguments,
+            string moduleName,
+            ModuleCompileTimeServices compileTimeServices)
+        {
             AddModuleImports(module.Imports, compileTimeServices);
 
             IList<Compilable> compilables = new List<Compilable>();
@@ -321,6 +342,9 @@ namespace com.espertech.esper.compiler.@internal.util
             catch (Exception ex) {
                 throw new EPCompileException(ex.Message, ex);
             }
+            finally {
+                moduleCompileTimeServices.DisposeLoadContext();
+            }
         }
 
         private EPCompiled CompileQueryInternal(
@@ -344,6 +368,9 @@ namespace com.espertech.esper.compiler.@internal.util
                     ex.Message + " [" + compilable.ToEPL() + "]",
                     ex,
                     new EmptyList<EPCompileExceptionItem>());
+            }
+            finally {
+                compileTimeServices.DisposeLoadContext();
             }
         }
 

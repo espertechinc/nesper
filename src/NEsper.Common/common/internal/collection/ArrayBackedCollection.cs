@@ -71,6 +71,9 @@ namespace com.espertech.esper.common.@internal.collection
         /// <exception cref="T:System.NotSupportedException">The <see cref="T:System.Collections.Generic.ICollection`1"></see> is read-only. </exception>
         public void Clear()
         {
+            // release the used slots: instances are long-lived (thread-local match buffers), and stale entries
+            // would keep undeployed statements and their assemblies reachable
+            System.Array.Clear(_handles, 0, _currentIndex);
             _currentIndex = 0;
         }
 

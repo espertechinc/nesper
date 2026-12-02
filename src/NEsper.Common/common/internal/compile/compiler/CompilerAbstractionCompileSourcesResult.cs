@@ -8,7 +8,7 @@
 
 using System.Collections.Generic;
 
-using com.espertech.esper.common.client.artifact;
+using com.espertech.esper.common.client;
 
 namespace com.espertech.esper.common.@internal.compile.compiler
 {
@@ -16,13 +16,13 @@ namespace com.espertech.esper.common.@internal.compile.compiler
     {
         public CompilerAbstractionCompileSourcesResult(
             IDictionary<string, IList<string>> codeToClassNames,
-            ICompileArtifact artifact)
+            CompiledAssembly compiledAssembly)
         {
             CodeToClassNames = codeToClassNames;
-            Artifact = artifact;
+            CompiledAssembly = compiledAssembly;
         }
 
-        public ICompileArtifact Artifact { get; }
+        public CompiledAssembly CompiledAssembly { get; }
 
         public IDictionary<string, IList<string>> CodeToClassNames { get; }
     }

@@ -10,9 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 
-#if NETCOREAPP3_0_OR_GREATER
 using System.Runtime.Loader;
-#endif
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
@@ -26,14 +24,13 @@ namespace com.espertech.esper.common.@internal.compile.compiler
     {
         public CompilerAbstractionCompilationContext(
             ModuleCompileTimeServices services,
-            Consumer<IArtifact> compileResultConsumer,
+            Consumer<CompiledAssembly> compileResultConsumer,
             IList<EPCompiled> path)
         {
             Services = services;
             CompileResultConsumer = compileResultConsumer;
             Path = path;
 
-            ArtifactRepository = services.ArtifactRepository;
             MetadataReferenceResolver = services.MetadataReferenceResolver;
             MetadataReferenceProvider = services.MetadataReferenceProvider;
             CoreAssemblies = GetCoreAssemblies();
@@ -49,8 +46,6 @@ namespace com.espertech.esper.common.@internal.compile.compiler
 
         public bool IsLogging => Services.Configuration.Compiler.Logging.IsEnableCode;
 
-        public IArtifactRepository ArtifactRepository { get; }
-
         public MetadataReferenceResolver MetadataReferenceResolver { get; }
 
         public MetadataReferenceProvider MetadataReferenceProvider { get; }
@@ -59,7 +54,7 @@ namespace com.espertech.esper.common.@internal.compile.compiler
 
         public ModuleCompileTimeServices Services { get; }
 
-        public Consumer<IArtifact> CompileResultConsumer { get; }
+        public Consumer<CompiledAssembly> CompileResultConsumer { get; }
 
         public string GeneratedCodeNamespace => Services.Namespace;
 
@@ -67,11 +62,7 @@ namespace com.espertech.esper.common.@internal.compile.compiler
 
         private static IEnumerable<Assembly> GetCoreAssemblies()
         {
-#if NETCOREAPP3_0_OR_GREATER
             return AssemblyLoadContext.Default.Assemblies;
-#else
-            return AppDomain.CurrentDomain.GetAssemblies();
-#endif
         }
     }
 } // end of namespace
