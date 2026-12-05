@@ -213,6 +213,6 @@ powershell.exe -ExecutionPolicy Bypass -File run-test-batches.ps1 -Summary
 ```
 
 ### All tests fail
-1. Check database is running: `docker ps`
+1. Check database is running: `docker ps`. If database tests fail with `PostgreSQL test database is not available`, start it with `docker compose -f tst/db/docker-compose.yml up -d`
 2. Restore packages: `dotnet restore NEsperAll.sln`
 3. Build solution: `dotnet build NEsperAll.sln`
