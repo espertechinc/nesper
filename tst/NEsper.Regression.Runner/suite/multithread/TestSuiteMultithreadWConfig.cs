@@ -9,6 +9,7 @@
 using com.espertech.esper.regressionlib.suite.multithread;
 using com.espertech.esper.regressionrun.runner;
 using com.espertech.esper.regressionrun.suite.core;
+using com.espertech.esper.testsupport.database;
 
 using NUnit.Framework;
 
@@ -37,6 +38,7 @@ namespace com.espertech.esper.regressionrun.suite.multithread
         }
 
         [Test, RunInApplicationDomain]
+        [RequiresDatabase]
         public void TestMultithreadContextDBAccess()
         {
             using (new PerformanceContext()) {

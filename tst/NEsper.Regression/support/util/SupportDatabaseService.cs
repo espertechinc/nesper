@@ -15,7 +15,7 @@ namespace com.espertech.esper.regressionlib.support.util
     public class SupportDatabaseService
     {
         public static string DBUSER =>
-            Environment.GetEnvironmentVariable("ESPER_SQL_HOST") ?? "esper";
+            Environment.GetEnvironmentVariable("ESPER_SQL_USER") ?? "esper";
 
         public static string DBPWD =>
             Environment.GetEnvironmentVariable("ESPER_SQL_PASSWORD") ?? "3sp3rP@ssw0rd";

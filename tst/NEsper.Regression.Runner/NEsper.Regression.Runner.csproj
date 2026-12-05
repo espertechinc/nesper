@@ -27,4 +27,7 @@
     <ItemGroup Condition="'$(NetFramework)'=='true'">
         <Compile Remove="RunInApplicationDomainAttribute.cs" />
     </ItemGroup>
+    <ItemGroup>
+        <Compile Include="..\Shared\Database\*.cs" Link="support\database\%(Filename)%(Extension)" />
+    </ItemGroup>
 </Project>
