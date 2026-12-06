@@ -132,6 +132,17 @@ namespace com.espertech.esper.common.@internal.db.drivers
                 GC.SuppressFinalize(this);
             }
 
+        /// <summary>
+        /// A connection handed out by a <see cref="ConnectionPool"/>. It wraps a real
+        /// connection that the pool owns. Closing or disposing this wrapper returns the
+        /// real connection to the pool.
+        /// <para>
+        /// Never close or dispose the real connection (<see cref="RealConnection"/>)
+        /// directly: the pool owns it, and disposing it poisons the pool (closing it makes
+        /// the pool discard it on the next acquire). Close or dispose the
+        /// <see cref="PooledConnection"/> instead.
+        /// </para>
+        /// </summary>
         public class PooledConnection : DbConnection {
             private readonly object _lock = new object();
 
@@ -149,6 +160,13 @@ namespace com.espertech.esper.common.@internal.db.drivers
                 _connection = connection;
             }
 
+            /// <summary>
+            /// Gets the real connection this wrapper delegates to, for inspection only.
+            /// The pool owns it: do not close or dispose it, because disposing it poisons
+            /// the pool. Close or dispose this <see cref="PooledConnection"/> instead, which
+            /// returns the connection to the pool. <c>null</c> after this
+            /// <see cref="PooledConnection"/> has been closed or disposed.
+            /// </summary>
             public DbConnection RealConnection => _connection;
 
             /// <summary>
