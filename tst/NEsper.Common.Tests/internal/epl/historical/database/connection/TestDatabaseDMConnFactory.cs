@@ -12,6 +12,7 @@ using System.Data.Common;
 
 using com.espertech.esper.common.client.configuration.common;
 using com.espertech.esper.common.@internal.db;
+using com.espertech.esper.common.@internal.db.drivers;
 using com.espertech.esper.common.@internal.settings;
 using com.espertech.esper.common.@internal.support;
 using com.espertech.esper.common.@internal.supportunit.db;
@@ -111,20 +112,7 @@ namespace com.espertech.esper.common.@internal.epl.historical.database.connectio
             using (var stmt = connection.CreateCommand())
             {
                 stmt.CommandType = CommandType.Text;
-                switch (connection.GetType().Name)
-                {
-                    case "MySqlConnection":
-                        stmt.CommandText = "select 1 from dual";
-                        break;
-
-                    case "NpgsqlConnection":
-                        stmt.CommandText = "select 1";
-                        break;
-
-                    default:
-                        throw new IllegalStateException("unrecognized driver");
-                }
-
+                stmt.CommandText = GetNoOpQuery(connection);
                 using (DbDataReader result = stmt.ExecuteReader())
                 {
                     ClassicAssert.IsTrue(result.Read());
@@ -134,6 +122,23 @@ namespace com.espertech.esper.common.@internal.epl.historical.database.connectio
 
             connection.Close();
             connection.Dispose();
+        }
+
+        /// <summary>
+        /// Returns a query that is the effective "no-op" query for that connection.
+        /// </summary>
+        private static string GetNoOpQuery(DbConnection connection) {
+                switch (connection.GetType().Name)
+                {
+                    case "MySqlConnection":
+                        return "select 1 from dual";
+                    case "NpgsqlConnection":
+                        return "select 1";
+                    case "PooledConnection": // pooled connection wrapper
+                        return GetNoOpQuery((connection as ConnectionPool.PooledConnection).RealConnection);
+                    default:
+                        throw new IllegalStateException("unrecognized driver");
+                }
         }
 
         private static readonly ILog Log = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);

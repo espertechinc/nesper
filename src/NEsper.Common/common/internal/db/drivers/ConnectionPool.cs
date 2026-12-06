@@ -132,7 +132,7 @@ namespace com.espertech.esper.common.@internal.db.drivers
                 GC.SuppressFinalize(this);
             }
 
-        internal class PooledConnection : DbConnection {
+        public class PooledConnection : DbConnection {
             private readonly object _lock = new object();
 
             private ConnectionPool _pool;
@@ -148,6 +148,8 @@ namespace com.espertech.esper.common.@internal.db.drivers
                 _pool = pool;
                 _connection = connection;
             }
+
+            public DbConnection RealConnection => _connection;
 
             /// <summary>
             /// Gets or sets the string used to open the connection.
