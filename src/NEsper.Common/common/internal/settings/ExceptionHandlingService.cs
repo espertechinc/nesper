@@ -48,6 +48,24 @@ namespace com.espertech.esper.common.@internal.settings
         public event ExceptionHandler UnhandledException;
 
         public event ConditionHandler UnhandledCondition;
+
+        /// <summary>
+        /// Returns a snapshot of the condition handlers registered with this service, in the order
+        /// they were added. Never null; changing the returned list does not change the service.
+        /// </summary>
+        public IList<ConditionHandler> ConditionHandlers {
+            get {
+                var result = new List<ConditionHandler>();
+                var invocationList = UnhandledCondition?.GetInvocationList();
+                if (invocationList != null) {
+                    foreach (var handler in invocationList) {
+                        result.Add((ConditionHandler) handler);
+                    }
+                }
+
+                return result;
+            }
+        }
         //public event ExceptionHandlerInboundPool InboundPoolHandler;
 
         public void HandleCondition(

@@ -110,7 +110,7 @@
       "enabled": true,
       "timeout": 600000,
       "requiresDatabase": false,
-      "description": "Pattern tests - includes 2 intermittent failures"
+      "description": "Pattern tests"
     },
     {
       "name": "ResultSet",
@@ -126,7 +126,7 @@
       "enabled": true,
       "timeout": 600000,
       "requiresDatabase": false,
-      "description": "Row recognition tests - includes 1 intermittent failure"
+      "description": "Row recognition tests"
     },
     {
       "name": "View",
@@ -155,20 +155,6 @@
         "enabled": false,
         "timeout": 120000,
         "reason": "Fails when run with other dataflow tests due to static state pollution"
-      },
-      {
-        "name": "WithSingleMaxSimple-Isolated",
-        "filter": "FullyQualifiedName~WithSingleMaxSimple",
-        "enabled": false,
-        "timeout": 120000,
-        "reason": "Intermittent deployment name issue"
-      },
-      {
-        "name": "WithSinglePermFalseAndQuit-Isolated",
-        "filter": "FullyQualifiedName~WithSinglePermFalseAndQuit",
-        "enabled": false,
-        "timeout": 120000,
-        "reason": "Intermittent deployment name issue"
       }
     ]
   },
