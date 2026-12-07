@@ -171,6 +171,18 @@ namespace com.espertech.esper.regressionrun.suite.epl
 
             [Test, RunInApplicationDomain]
             public void WithParameterInjectionCallback() => RegressionRunner.Run(_session, EPLDataflowAPIInstantiationOptions.WithParameterInjectionCallback());
+
+            [Test, RunInApplicationDomain]
+            public void WithOperatorThenParameterInjectionCallback() => RegressionRunner.Run(
+                _session,
+                EPLDataflowAPIInstantiationOptions.WithParameterInjectionCallback(
+                    EPLDataflowAPIInstantiationOptions.WithOperatorInjectionCallback()));
+
+            [Test, RunInApplicationDomain]
+            public void WithParameterThenOperatorInjectionCallback() => RegressionRunner.Run(
+                _session,
+                EPLDataflowAPIInstantiationOptions.WithOperatorInjectionCallback(
+                    EPLDataflowAPIInstantiationOptions.WithParameterInjectionCallback()));
         }
 
         /// <summary>
