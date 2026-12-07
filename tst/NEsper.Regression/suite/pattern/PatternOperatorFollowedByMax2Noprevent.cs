@@ -33,23 +33,23 @@ namespace com.espertech.esper.regressionlib.suite.pattern
 
             env.Milestone(0);
 
-            SupportConditionHandlerFactory.LastHandler.Contexts.Clear();
+            SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.Clear();
             env.SendEventBean(new SupportBean_A("A3"));
             AssertContextEnginePool(
                 env,
                 env.Statement("A"),
-                SupportConditionHandlerFactory.LastHandler.Contexts,
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts,
                 2,
                 GetExpectedCountMap("A", 2));
 
             env.Milestone(1);
 
-            SupportConditionHandlerFactory.LastHandler.Contexts.Clear();
+            SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.Clear();
             env.SendEventBean(new SupportBean_A("A4"));
             AssertContextEnginePool(
                 env,
                 env.Statement("A"),
-                SupportConditionHandlerFactory.LastHandler.Contexts,
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts,
                 2,
                 GetExpectedCountMap("A", 3));
 

@@ -32,7 +32,7 @@ namespace com.espertech.esper.regressionlib.suite.rowrecog
 
         public void Run(RegressionEnvironment env)
         {
-            handler = SupportConditionHandlerFactory.LastHandler;
+            handler = SupportConditionHandlerFactory.GetSupportHandler(env.Runtime);
 
             RunAssertionTwoStatementNoDelete(env);
             RunAssertionContextPartitionAndOverflow(env);

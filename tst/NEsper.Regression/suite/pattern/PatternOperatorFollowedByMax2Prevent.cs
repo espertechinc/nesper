@@ -42,12 +42,12 @@ namespace com.espertech.esper.regressionlib.suite.pattern
 
             env.SendEventBean(new SupportBean_A("A2"));
 
-            SupportConditionHandlerFactory.LastHandler.Contexts.Clear();
+            SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.Clear();
             env.SendEventBean(new SupportBean_A("A3"));
             AssertContextEnginePool(
                 env,
                 env.Statement("A"),
-                SupportConditionHandlerFactory.LastHandler.Contexts,
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts,
                 2,
                 GetExpectedCountMap("A", 2));
 
@@ -68,7 +68,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
 
             env.SendEventBean(new SupportBean_B("B2"));
             env.AssertPropsPerRowLastNew("A", fields, new object[][] { new object[] { "A4", "B2" } });
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
             env.MilestoneInc(milestone);
 
@@ -78,7 +78,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
                     AssertContextEnginePool(
                         env,
                         env.Statement("A"),
-                        SupportConditionHandlerFactory.LastHandler.Contexts,
+                        SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts,
                         2,
                         GetExpectedCountMap("A", 2));
                 }
@@ -107,7 +107,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
                 "A",
                 fields,
                 new object[][] { new object[] { "A20", "B5" }, new object[] { "A21", "B5" } });
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
             env.UndeployAll();
         }

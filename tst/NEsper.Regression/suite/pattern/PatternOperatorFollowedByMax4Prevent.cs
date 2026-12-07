@@ -31,7 +31,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
 
         public void Run(RegressionEnvironment env)
         {
-            var context = SupportConditionHandlerFactory.FactoryContexts[0];
+            var context = SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).FactoryContext;
             ClassicAssert.AreEqual(env.RuntimeURI, context.RuntimeURI);
 
             var milestone = new AtomicLong();
@@ -54,7 +54,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             env.SendEventBean(new SupportBean("A1", 0));
             env.SendEventBean(new SupportBean("A2", 0));
             env.SendEventBean(new SupportBean("B1", 0));
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
             env.MilestoneInc(milestone);
 
@@ -62,13 +62,13 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             AssertContextStatement(
                 env,
                 env.Statement("S1"),
-                SupportConditionHandlerFactory.LastHandler.GetAndResetContexts(),
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).GetAndResetContexts(),
                 2);
 
             env.MilestoneInc(milestone);
 
             env.SendEventBean(new SupportBean("B2", 0));
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
             env.MilestoneInc(milestone);
 
@@ -76,7 +76,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             AssertContextEnginePool(
                 env,
                 env.Statement("S2"),
-                SupportConditionHandlerFactory.LastHandler.GetAndResetContexts(),
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).GetAndResetContexts(),
                 4,
                 GetExpectedCountMap("S1", 2, "S2", 2));
 
@@ -84,7 +84,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
 
             env.SendEventBean(new SupportBean_A("A2"));
             env.SendEventBean(new SupportBean("B4", 0)); // now A1, B1, B2, B4
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
             env.MilestoneInc(milestone);
 
@@ -92,7 +92,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             AssertContextEnginePool(
                 env,
                 env.Statement("S1"),
-                SupportConditionHandlerFactory.LastHandler.GetAndResetContexts(),
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).GetAndResetContexts(),
                 4,
                 GetExpectedCountMap("S1", 1, "S2", 3));
 
@@ -101,13 +101,13 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             env.MilestoneInc(milestone);
 
             env.SendEventBean(new SupportBean("B4", 0));
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
             env.SendEventBean(new SupportBean("B5", 0));
             AssertContextEnginePool(
                 env,
                 env.Statement("S2"),
-                SupportConditionHandlerFactory.LastHandler.GetAndResetContexts(),
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).GetAndResetContexts(),
                 4,
                 GetExpectedCountMap("S2", 4));
 
@@ -133,7 +133,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
 
             env.SendEventBean(new SupportBean("A3", 0));
             env.SendEventBean(new SupportBean("B1", 0));
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
             env.MilestoneInc(milestone);
 
@@ -141,7 +141,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             AssertContextEnginePool(
                 env,
                 env.Statement("S2"),
-                SupportConditionHandlerFactory.LastHandler.GetAndResetContexts(),
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).GetAndResetContexts(),
                 4,
                 GetExpectedCountMap("S1", 3, "S2", 1));
 
@@ -151,7 +151,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             AssertContextEnginePool(
                 env,
                 env.Statement("S1"),
-                SupportConditionHandlerFactory.LastHandler.GetAndResetContexts(),
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).GetAndResetContexts(),
                 4,
                 GetExpectedCountMap("S1", 3, "S2", 1));
 
@@ -162,7 +162,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             env.SendEventBean(new SupportBean("B3", 0));
             env.SendEventBean(new SupportBean("B4", 0));
             env.SendEventBean(new SupportBean("B5", 0));
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
             env.MilestoneInc(milestone);
 
@@ -170,7 +170,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             AssertContextEnginePool(
                 env,
                 env.Statement("S2"),
-                SupportConditionHandlerFactory.LastHandler.GetAndResetContexts(),
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).GetAndResetContexts(),
                 4,
                 GetExpectedCountMap("S2", 4));
 
@@ -178,7 +178,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             AssertContextEnginePool(
                 env,
                 env.Statement("S2"),
-                SupportConditionHandlerFactory.LastHandler.GetAndResetContexts(),
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).GetAndResetContexts(),
                 4,
                 GetExpectedCountMap("S2", 4));
 

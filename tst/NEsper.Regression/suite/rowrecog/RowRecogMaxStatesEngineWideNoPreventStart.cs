@@ -32,9 +32,9 @@ namespace com.espertech.esper.regressionlib.suite.rowrecog
 
         public void Run(RegressionEnvironment env)
         {
-            var conditionHandlerFactoryContext = SupportConditionHandlerFactory.FactoryContexts[0];
+            var conditionHandlerFactoryContext = SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).FactoryContext;
             ClassicAssert.AreEqual(conditionHandlerFactoryContext.RuntimeURI, env.RuntimeURI);
-            handler = SupportConditionHandlerFactory.LastHandler;
+            handler = SupportConditionHandlerFactory.GetSupportHandler(env.Runtime);
 
             var fields = "c0".SplitCsv();
 
