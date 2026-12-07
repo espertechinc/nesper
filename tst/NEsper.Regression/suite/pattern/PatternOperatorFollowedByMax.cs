@@ -106,17 +106,17 @@ namespace com.espertech.esper.regressionlib.suite.pattern
                 env.MilestoneInc(milestone);
 
                 env.SendEventBean(new SupportBean_A("A4"));
-                ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+                ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
                 env.MilestoneInc(milestone);
 
                 env.SendEventBean(new SupportBean_B("B2"));
-                AssertContext(env, SupportConditionHandlerFactory.LastHandler.Contexts, 3);
+                AssertContext(env, SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts, 3);
 
                 env.MilestoneInc(milestone);
 
                 env.SendEventBean(new SupportBean_C("C1"));
-                ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+                ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
                 env.AssertPropsPerRowLastNew(
                     "s0",
                     fields,
@@ -168,14 +168,14 @@ namespace com.espertech.esper.regressionlib.suite.pattern
 
                 env.SendEventBean(new SupportBean_A("A3"));
 
-                SupportConditionHandlerFactory.LastHandler.Contexts.Clear();
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.Clear();
                 env.SendEventBean(new SupportBean_B("B1"));
-                AssertContext(env, SupportConditionHandlerFactory.LastHandler.Contexts, 2);
+                AssertContext(env, SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts, 2);
 
                 env.MilestoneInc(milestone);
 
                 env.SendEventBean(new SupportBean_C("C1"));
-                ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+                ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
                 env.AssertPropsPerRowLastNew(
                     "s0",
                     fields,
@@ -194,9 +194,9 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             {
                 var milestone = new AtomicLong();
                 env.AdvanceTime(0);
-                var context = SupportConditionHandlerFactory.FactoryContexts[0];
+                var context = SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).FactoryContext;
                 ClassicAssert.AreEqual("default", context.RuntimeURI);
-                SupportConditionHandlerFactory.LastHandler.GetAndResetContexts();
+                SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).GetAndResetContexts();
 
                 // not-operator
                 var expression =
@@ -211,7 +211,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
                 env.SendEventBean(new SupportBean_A("A3"));
                 env.SendEventBean(new SupportBean_A("A4"));
                 env.SendEventBean(new SupportBean_B("B1"));
-                ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+                ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
                 env.AssertPropsPerRowLastNew(
                     "s0",
                     fields,
@@ -222,7 +222,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
                 env.SendEventBean(new SupportBean_A("A5"));
                 env.SendEventBean(new SupportBean_A("A6"));
                 env.SendEventBean(new SupportBean_A("A7"));
-                AssertContext(env, SupportConditionHandlerFactory.LastHandler.Contexts, 2);
+                AssertContext(env, SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts, 2);
                 env.UndeployAll();
 
                 // guard
@@ -233,12 +233,12 @@ namespace com.espertech.esper.regressionlib.suite.pattern
                 env.SendEventBean(new SupportBean_A("A1"));
                 env.SendEventBean(new SupportBean_A("A2"));
                 env.AdvanceTime(2000); // expires sub-expressions
-                ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+                ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
                 env.SendEventBean(new SupportBean_A("A3"));
                 env.SendEventBean(new SupportBean_A("A4"));
                 env.SendEventBean(new SupportBean_B("B1"));
-                ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+                ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
                 env.AssertPropsPerRowLastNew(
                     "s0",
                     fields,
@@ -249,7 +249,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
                 env.SendEventBean(new SupportBean_A("A5"));
                 env.SendEventBean(new SupportBean_A("A6"));
                 env.SendEventBean(new SupportBean_A("A7"));
-                AssertContext(env, SupportConditionHandlerFactory.LastHandler.Contexts, 2);
+                AssertContext(env, SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts, 2);
 
                 env.UndeployAll();
 
@@ -288,7 +288,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
         {
             public void Run(RegressionEnvironment env)
             {
-                var context = SupportConditionHandlerFactory.FactoryContexts[0];
+                var context = SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).FactoryContext;
                 ClassicAssert.AreEqual(env.RuntimeURI, context.RuntimeURI);
 
                 var expression =
@@ -326,9 +326,9 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             env.SendEventBean(new SupportBean_A("A1"));
             env.SendEventBean(new SupportBean_A("A2"));
 
-            SupportConditionHandlerFactory.LastHandler.Contexts.Clear();
+            SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.Clear();
             env.SendEventBean(new SupportBean_A("A3"));
-            AssertContext(env, SupportConditionHandlerFactory.LastHandler.Contexts, 2);
+            AssertContext(env, SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts, 2);
 
             env.SendEventBean(new SupportBean_B("B1"));
             env.AssertPropsPerRowLastNew(
@@ -339,12 +339,12 @@ namespace com.espertech.esper.regressionlib.suite.pattern
             env.SendEventBean(new SupportBean_A("A4"));
             env.SendEventBean(new SupportBean_B("B2"));
             env.AssertPropsPerRowLastNew("s0", fields, new object[][] { new object[] { "A4", "B2" } });
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
 
             for (var i = 5; i < 9; i++) {
                 env.SendEventBean(new SupportBean_A("A" + i));
                 if (i >= 7) {
-                    AssertContext(env, SupportConditionHandlerFactory.LastHandler.Contexts, 2);
+                    AssertContext(env, SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts, 2);
                 }
             }
 
@@ -364,7 +364,7 @@ namespace com.espertech.esper.regressionlib.suite.pattern
                 "s0",
                 fields,
                 new object[][] { new object[] { "A20", "B5" }, new object[] { "A21", "B5" } });
-            ClassicAssert.IsTrue(SupportConditionHandlerFactory.LastHandler.Contexts.IsEmpty());
+            ClassicAssert.IsTrue(SupportConditionHandlerFactory.GetSupportHandler(env.Runtime).Contexts.IsEmpty());
         }
 
         private static void AssertContext(
@@ -387,4 +387,4 @@ namespace com.espertech.esper.regressionlib.suite.pattern
 
         private static readonly ILog Log = LogManager.GetLogger(typeof(PatternOperatorFollowedByMax));
     }
-} // end of namespace
+} // end of namespace

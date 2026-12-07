@@ -31,7 +31,7 @@ namespace com.espertech.esper.regressionlib.suite.rowrecog
 
         public void Run(RegressionEnvironment env)
         {
-            handler = SupportConditionHandlerFactory.LastHandler;
+            handler = SupportConditionHandlerFactory.GetSupportHandler(env.Runtime);
             var fields = new[] { "c0" };
 
             var eplOne = "@name('S1') select * from SupportBean(TheString = 'A') " +
@@ -114,4 +114,4 @@ namespace com.espertech.esper.regressionlib.suite.rowrecog
             ClassicAssert.IsTrue(handler.Contexts.IsEmpty());
         }
     }
-} // end of namespace
+} // end of namespace
