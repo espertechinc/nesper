@@ -1,5 +1,26 @@
 # NEsper Test Quick Reference
 
+## Unit vs regression
+
+NEsper has one command for each kind of test, both run from the checkout root:
+
+```powershell
+# Unit tests: the everyday and per-commit test command (no database needed)
+.\run-unit-tests.ps1
+
+# Regression tests: a separate, deliberate run (needs PostgreSQL from tst/db)
+.\run-regression-tests.ps1
+```
+
+Both take `-Framework`, `-Configuration`, `-NoBuild` and `-ListOnly` (list the selected tests
+without running them). Which tests are unit and which are regression is decided by the rule
+in [CLAUDE.md](CLAUDE.md) ("Unit vs regression tests"): tests in `NEsper.Regression.Runner`,
+and tests tagged `IntegrationTest` or `DatabaseTest`, are regression tests; everything else
+in a `tst/NEsper.*.Tests` project is a unit test.
+
+The rest of this guide covers the batch system, which runs parts of the regression suite
+(`NEsper.Regression.Runner`) in batches.
+
 ## Quick Commands
 
 ### View all batches
@@ -7,7 +28,7 @@
 .\run-test-batches.ps1 -Summary
 ```
 
-### Run all tests
+### Run all regression batches
 ```powershell
 .\run-test-batches.ps1
 ```
@@ -53,9 +74,9 @@
 ## Common Workflows
 
 ### After making changes
-1. **Quick sanity check**: `.\run-test-batches.ps1 -BatchName "Client"`
-2. **Test related area**: `.\run-test-batches.ps1 -BatchName "<YourArea>"`
-3. **Full regression**: `.\run-test-batches.ps1`
+1. **Unit tests**: `.\run-unit-tests.ps1`
+2. **Regression, related area** (deliberate run): `.\run-test-batches.ps1 -BatchName "<YourArea>"`
+3. **Full regression** (deliberate run): `.\run-regression-tests.ps1`
 
 ### Investigating failures
 1. **Run single batch**: `.\run-test-batches.ps1 -BatchName "Event" -Verbose`
@@ -64,8 +85,8 @@
 
 ### Before committing
 ```powershell
-# Run all tests
-.\run-test-batches.ps1
+# Run the unit tests
+.\run-unit-tests.ps1
 ```
 
 ## Modifying Test Batches
@@ -141,8 +162,7 @@ If you need to run tests without the batch system:
 
 ### Run all regression tests
 ```powershell
-cd tst\NEsper.Regression.Runner
-dotnet test --framework net9.0 --settings ..\..\NEsper.runsettings
+.\run-regression-tests.ps1 -Framework net9.0
 ```
 
 ### Run specific test filter
@@ -155,9 +175,9 @@ dotnet test --filter "TestEPLDatabase" --framework net9.0
 dotnet test --filter "FullyQualifiedName~WithSingleMaxSimple" --framework net9.0
 ```
 
-### List all tests
+### List regression tests
 ```powershell
-dotnet test --list-tests --framework net9.0
+.\run-regression-tests.ps1 -Framework net9.0 -ListOnly
 ```
 
 ## Files

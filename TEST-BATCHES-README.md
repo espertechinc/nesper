@@ -2,6 +2,12 @@
 
 This directory contains a configurable test batch system for running NEsper regression tests efficiently and managing test organization.
 
+> **Unit vs regression.** The batches run parts of `NEsper.Regression.Runner` only. The full
+> regression command is `.\run-regression-tests.ps1`, a separate, deliberate run that also
+> runs the `IntegrationTest`/`DatabaseTest` tests in the unit-test projects. Everyday and
+> per-commit testing uses the unit command, `.\run-unit-tests.ps1`. See "Unit vs regression
+> tests" in [CLAUDE.md](CLAUDE.md).
+
 ## Files
 
 - **test-batches.json** - Configuration file defining test batches, timeouts, and known issues
@@ -15,7 +21,7 @@ This directory contains a configurable test batch system for running NEsper regr
 .\run-test-batches.ps1 -Summary
 ```
 
-### Run All Enabled Batches
+### Run All Enabled Runner Batches
 ```powershell
 .\run-test-batches.ps1
 ```
@@ -188,6 +194,8 @@ Temporarily disable a batch while investigating:
 
 ### Testing After Code Changes
 
+Run the unit tests first (`.\run-unit-tests.ps1`). Then, as a deliberate regression run:
+
 1. Run fast batches first to catch obvious issues:
 ```powershell
 .\run-test-batches.ps1 -BatchName "Client"
@@ -198,7 +206,7 @@ Temporarily disable a batch while investigating:
 .\run-test-batches.ps1 -BatchName "EPL-Database"
 ```
 
-3. Run full suite:
+3. Run all Runner batches:
 ```powershell
 .\run-test-batches.ps1
 ```
@@ -287,9 +295,19 @@ Based on latest run (2025-12-30):
 
 ## Integration with CI/CD
 
+Per-commit CI runs the unit tests only (`run-unit-tests.ps1`). Regression runs, whether
+batches or the full `run-regression-tests.ps1`, belong in a job started by hand, not one
+triggered by every push. See `.github-actions-example.yml` for a full example.
+
 ### GitHub Actions Example
 
 ```yaml
+# Every push and pull request
+- name: Unit tests
+  run: pwsh ./run-unit-tests.ps1
+
+# In a job that runs only when started by hand:
+#   if: github.event_name == 'workflow_dispatch'
 - name: Run NEsper Test Batches
   run: |
     pwsh ./run-test-batches.ps1
@@ -299,6 +317,7 @@ Based on latest run (2025-12-30):
 ### Azure DevOps Example
 
 ```yaml
+# In a manually triggered pipeline (trigger: none)
 - task: PowerShell@2
   inputs:
     filePath: 'run-test-batches.ps1'
