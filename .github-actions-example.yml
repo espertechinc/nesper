@@ -1,13 +1,15 @@
-# Example GitHub Actions workflow for NEsper regression testing
+# Example GitHub Actions workflow for NEsper testing
+# Unit tests run on every push and pull request; regression jobs run only when started by hand (Actions -> Run workflow).
 # Place this file in .github/workflows/ to enable automated testing
 
-name: NEsper Regression Tests
+name: NEsper Tests
 
 on:
   push:
     branches: [ master, main, develop ]
   pull_request:
     branches: [ master, main, develop ]
+  workflow_dispatch:
 
 jobs:
   unit-tests:
@@ -31,12 +33,13 @@ jobs:
       run: dotnet build NEsperAll.sln --no-restore
 
     - name: Run Unit Tests
-      run: dotnet test NEsperAll.sln --no-build --filter "FullyQualifiedName!~Regression" --verbosity normal
+      run: pwsh ./run-unit-tests.ps1 -Configuration Debug -NoBuild
 
   regression-tests:
     name: Regression Tests
     runs-on: windows-latest
     needs: unit-tests
+    if: github.event_name == 'workflow_dispatch'
 
     services:
       postgres:
@@ -69,13 +72,9 @@ jobs:
     - name: Build
       run: dotnet build NEsperAll.sln --no-restore
 
-    - name: View Test Batch Configuration
+    - name: Run Regression Tests
       run: |
-        pwsh ./run-test-batches.ps1 -Summary
-
-    - name: Run Regression Test Batches
-      run: |
-        pwsh ./run-test-batches.ps1
+        pwsh ./run-regression-tests.ps1 -Configuration Debug -NoBuild
       continue-on-error: true  # Allow pipeline to continue even with known failures
 
     - name: Upload Test Results
@@ -90,6 +89,7 @@ jobs:
   quick-validation:
     name: Quick Validation (Client Batch Only)
     runs-on: windows-latest
+    if: github.event_name == 'workflow_dispatch'
 
     steps:
     - uses: actions/checkout@v3

@@ -24,10 +24,38 @@ dotnet build src/NEsper.Runtime/NEsper.Runtime.csproj
 
 ### Running Tests
 
-Run all tests:
-```bash
-dotnet test NEsperAll.sln
+NEsper's tests are split into **unit tests** and **regression tests**, with one command for
+each, run from the checkout root.
+
+Unit tests (the everyday and per-commit test command; no database or other service needed):
+```powershell
+.\run-unit-tests.ps1                       # all unit tests, net8.0 and net9.0
+.\run-unit-tests.ps1 -Framework net9.0     # one target framework
+.\run-unit-tests.ps1 -ListOnly             # list the selected tests, run nothing
 ```
+
+Regression tests (a separate, deliberate run, not a per-commit step; needs PostgreSQL, see
+"Database Setup for Tests"):
+```powershell
+.\run-regression-tests.ps1
+```
+
+Both scripts take `-Framework`, `-Configuration` (default `Release`), `-NoBuild` and
+`-ListOnly`. From another shell: `pwsh ./run-unit-tests.ps1`.
+
+### Unit vs regression tests
+
+A test is a **regression test** if it lives in `NEsper.Regression.Runner` (which runs the
+fixtures of the `NEsper.Regression` library) or carries the NUnit category
+`IntegrationTest` or `DatabaseTest`. Every other test in a `tst/NEsper.*.Tests` project is
+a **unit test**. A test that needs PostgreSQL or any other external service must carry
+`[Category("IntegrationTest")]` (and `[Category("DatabaseTest")]` if it is a database).
+
+`run-unit-tests.ps1` runs the projects in `NEsper.UnitTests.slnf` with the filter
+`TestCategory!=IntegrationTest&TestCategory!=DatabaseTest`, and stops with an error if a
+`tst/*.Tests` project is missing from that solution filter. `run-regression-tests.ps1` runs
+all of `NEsper.Regression.Runner`, then the `IntegrationTest`/`DatabaseTest` tests in the
+unit-test projects.
 
 Run tests for a specific project:
 ```bash
@@ -42,25 +70,17 @@ Run a single test by filter:
 dotnet test --filter "FullyQualifiedName~TestClassName.TestMethodName"
 ```
 
-Run tests with specific settings (uses NEsper.runsettings):
-```bash
-dotnet test NEsperAll.sln --settings NEsper.runsettings
-```
+### Running Parts of the Regression Suite (Batch Test System)
 
-Run regression tests:
-```bash
-dotnet test tst/NEsper.Regression.Runner/NEsper.Regression.Runner.csproj
-```
-
-### Batch Test System (Recommended for Regression Tests)
-
-NEsper includes a configurable batch test system for efficient regression testing with 3,801 tests:
+The batch test system runs parts of `NEsper.Regression.Runner` in batches. It is a way to
+run some of the regression tests, not the per-commit step (use `.\run-unit-tests.ps1` for
+that) and not the full regression command (`.\run-regression-tests.ps1`):
 
 ```powershell
 # View all available test batches and configuration
 .\run-test-batches.ps1 -Summary
 
-# Run all regression tests in organized batches
+# Run all Runner batches
 .\run-test-batches.ps1
 
 # Run specific batch for quick feedback
@@ -295,8 +315,12 @@ Projects target both **.NET 8.0** and **.NET 9.0** (multi-targeting):
 - `tst/NEsper.Compiler.Tests/` - Unit tests for NEsper.Compiler
 - `tst/NEsper.Runtime.Tests/` - Unit tests for NEsper.Runtime
 - `tst/NEsper.Compat.Tests/` - Unit tests for compatibility layer
-- `tst/NEsper.Regression/` - Comprehensive regression test suite
-- `tst/NEsper.Regression.Runner/` - Runner for regression tests
+- `tst/NEsper.Avro.Tests/`, `tst/NEsper.IO.Tests/` - Unit tests for NEsper.Avro and NEsper.IO
+- `tst/NEsper.Regression/` - Comprehensive regression test suite (library of fixtures; regression)
+- `tst/NEsper.Regression.Runner/` - Runner for regression tests (regression)
+
+The `*.Tests` projects hold the unit tests (except tests tagged `IntegrationTest` or
+`DatabaseTest`, which are regression tests); see "Unit vs regression tests".
 
 **Test Settings:**
 - `NEsper.runsettings` configures test execution
@@ -339,6 +363,7 @@ runtime.EventService.SendEventBean(eventBean, "MyEvent");
 ## Solution Structure
 
 - **NEsperAll.sln** - Complete solution with all projects
+- **NEsper.UnitTests.slnf** - Solution filter naming the unit-test projects (used by `run-unit-tests.ps1`)
 - **NEsper.sln** - Core projects only
 - **NEsper.Documentation.sln** - Documentation projects
 

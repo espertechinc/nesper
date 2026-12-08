@@ -1,0 +1,13 @@
+{
+  "solution": {
+    "path": "NEsperAll.sln",
+    "projects": [
+      "tst\\NEsper.Avro.Tests\\NEsper.Avro.Tests.csproj",
+      "tst\\NEsper.Common.Tests\\NEsper.Common.Tests.csproj",
+      "tst\\NEsper.Compat.Tests\\NEsper.Compat.Tests.csproj",
+      "tst\\NEsper.Compiler.Tests\\NEsper.Compiler.Tests.csproj",
+      "tst\\NEsper.IO.Tests\\NEsper.IO.Tests.csproj",
+      "tst\\NEsper.Runtime.Tests\\NEsper.Runtime.Tests.csproj"
+    ]
+  }
+}
