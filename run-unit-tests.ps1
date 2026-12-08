@@ -42,6 +42,27 @@ $ErrorActionPreference = "Stop"
 $SolutionFilter = "NEsper.UnitTests.slnf"
 $UnitFilter = "TestCategory!=IntegrationTest&TestCategory!=DatabaseTest"
 
+# Returns the last non-empty line that dotnet msbuild prints for a property of a project.
+function Get-MSBuildProperty([string]$Project, [string]$Name) {
+    $output = @(& dotnet msbuild $Project "-getProperty:$Name")
+    $code = $LASTEXITCODE
+    if ($code -ne 0) { throw "Could not read $Name of $Project (dotnet msbuild exit code $code)." }
+    $lines = @($output | ForEach-Object { ("" + $_).Trim() } | Where-Object { $_ -ne "" })
+    if ($lines.Count -eq 0) { return "" }
+    return $lines[$lines.Count - 1]
+}
+
+# The target frameworks to list for a project: -Framework if given, else the project's
+# TargetFrameworks, or its TargetFramework when it has only one.
+function Get-Frameworks([string]$Project) {
+    if ($Framework -ne "") { return @($Framework) }
+    $value = Get-MSBuildProperty $Project "TargetFrameworks"
+    if ($value -eq "") { $value = Get-MSBuildProperty $Project "TargetFramework" }
+    $tfms = @($value.Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+    if ($tfms.Count -eq 0) { throw "Could not find a target framework for $Project." }
+    return $tfms
+}
+
 Push-Location $PSScriptRoot
 try {
     # Guard: the solution filter must name exactly the tst/*.Tests projects on disk, so
@@ -74,15 +95,7 @@ try {
         # on its own line.
         $exitCode = 0
         foreach ($project in @($listed | Sort-Object)) {
-            if ($Framework -ne "") {
-                $frameworks = @($Framework)
-            }
-            else {
-                $tfms = "" + (& dotnet msbuild $project "-getProperty:TargetFrameworks")
-                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-                $frameworks = @($tfms.Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-            }
-            foreach ($tfm in $frameworks) {
+            foreach ($tfm in @(Get-Frameworks $project)) {
                 $listArgs = @("test", $project, "-c", $Configuration, "-f", $tfm, "--filter", $UnitFilter)
                 if ($NoBuild) { $listArgs += "--no-build" }
                 $listArgs += @("--list-tests", "--", "NUnit.DisplayName=FullName")

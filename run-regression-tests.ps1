@@ -54,11 +54,25 @@ function Get-CommonArgs {
     return $common
 }
 
+# Returns the last non-empty line that dotnet msbuild prints for a property of a project.
+function Get-MSBuildProperty([string]$Project, [string]$Name) {
+    $output = @(& dotnet msbuild $Project "-getProperty:$Name")
+    $code = $LASTEXITCODE
+    if ($code -ne 0) { throw "Could not read $Name of $Project (dotnet msbuild exit code $code)." }
+    $lines = @($output | ForEach-Object { ("" + $_).Trim() } | Where-Object { $_ -ne "" })
+    if ($lines.Count -eq 0) { return "" }
+    return $lines[$lines.Count - 1]
+}
+
+# The target frameworks to list for a project: -Framework if given, else the project's
+# TargetFrameworks, or its TargetFramework when it has only one.
 function Get-Frameworks([string]$Project) {
     if ($Framework -ne "") { return @($Framework) }
-    $tfms = "" + (& dotnet msbuild $Project "-getProperty:TargetFrameworks")
-    if ($LASTEXITCODE -ne 0) { throw "Could not read the target frameworks of $Project." }
-    return @($tfms.Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+    $value = Get-MSBuildProperty $Project "TargetFrameworks"
+    if ($value -eq "") { $value = Get-MSBuildProperty $Project "TargetFramework" }
+    $tfms = @($value.Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+    if ($tfms.Count -eq 0) { throw "Could not find a target framework for $Project." }
+    return $tfms
 }
 
 # dotnet test runs the projects of a solution filter (and the target frameworks of a
@@ -66,7 +80,7 @@ function Get-Frameworks([string]$Project) {
 # one framework at a time, in a fixed order, so that each test name is on its own line.
 # Records the first failing exit code in $script:ListExitCode.
 function Invoke-ListTests([string]$Project, [string[]]$FilterArgs) {
-    foreach ($tfm in (Get-Frameworks $Project)) {
+    foreach ($tfm in @(Get-Frameworks $Project)) {
         $listArgs = @("test", $Project, "-c", $Configuration, "--settings", "NEsper.runsettings", "-f", $tfm)
         if ($NoBuild) { $listArgs += "--no-build" }
         $listArgs += $FilterArgs
