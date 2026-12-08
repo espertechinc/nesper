@@ -27,7 +27,9 @@
     Do not build before testing.
 
 .PARAMETER ListOnly
-    List the selected tests by fully-qualified name; run nothing.
+    List the selected tests by fully-qualified name, one per line; run nothing. The
+    projects are listed one at a time (the runner first, then the unit-test projects in
+    name order), one target framework at a time.
 
 .EXAMPLE
     .\run-regression-tests.ps1
@@ -52,24 +54,50 @@ function Get-CommonArgs {
     return $common
 }
 
-function Get-TrailingArgs {
-    if ($ListOnly) { return @("--list-tests", "--", "NUnit.DisplayName=FullName") }
-    return @()
+function Get-Frameworks([string]$Project) {
+    if ($Framework -ne "") { return @($Framework) }
+    $tfms = "" + (& dotnet msbuild $Project "-getProperty:TargetFrameworks")
+    if ($LASTEXITCODE -ne 0) { throw "Could not read the target frameworks of $Project." }
+    return @($tfms.Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+}
+
+# dotnet test runs the projects of a solution filter (and the target frameworks of a
+# project) in parallel, and their listings interleave within lines. List one project and
+# one framework at a time, in a fixed order, so that each test name is on its own line.
+# Records the first failing exit code in $script:ListExitCode.
+function Invoke-ListTests([string]$Project, [string[]]$FilterArgs) {
+    foreach ($tfm in (Get-Frameworks $Project)) {
+        $listArgs = @("test", $Project, "-c", $Configuration, "--settings", "NEsper.runsettings", "-f", $tfm)
+        if ($NoBuild) { $listArgs += "--no-build" }
+        $listArgs += $FilterArgs
+        $listArgs += @("--list-tests", "--", "NUnit.DisplayName=FullName")
+        & dotnet @listArgs
+        if ($LASTEXITCODE -ne 0 -and $script:ListExitCode -eq 0) { $script:ListExitCode = $LASTEXITCODE }
+    }
 }
 
 Push-Location $PSScriptRoot
 try {
-    if (-not $ListOnly) {
-        Write-Host "Regression tests need PostgreSQL from tst/db to be running (cd tst/db; docker-compose up -d)."
+    if ($ListOnly) {
+        $script:ListExitCode = 0
+        Invoke-ListTests $RunnerProject @()
+        $slnf = Get-Content -Raw -Path $SolutionFilter | ConvertFrom-Json
+        $projects = @($slnf.solution.projects | ForEach-Object { $_ -replace '\\', '/' } | Sort-Object)
+        foreach ($project in $projects) {
+            Invoke-ListTests $project @("--filter", $TaggedFilter)
+        }
+        exit $script:ListExitCode
     }
 
+    Write-Host "Regression tests need PostgreSQL from tst/db to be running (cd tst/db; docker-compose up -d)."
+
     # Step A: the whole regression runner.
-    $argsA = @("test", $RunnerProject) + (Get-CommonArgs) + (Get-TrailingArgs)
+    $argsA = @("test", $RunnerProject) + (Get-CommonArgs)
     & dotnet @argsA
     $exitA = $LASTEXITCODE
 
     # Step B: IntegrationTest/DatabaseTest tests in the unit-test projects.
-    $argsB = @("test", $SolutionFilter) + (Get-CommonArgs) + @("--filter", $TaggedFilter) + (Get-TrailingArgs)
+    $argsB = @("test", $SolutionFilter) + (Get-CommonArgs) + @("--filter", $TaggedFilter)
     & dotnet @argsB
     $exitB = $LASTEXITCODE
 

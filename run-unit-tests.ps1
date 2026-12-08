@@ -23,7 +23,8 @@
     Do not build before testing.
 
 .PARAMETER ListOnly
-    List the selected tests by fully-qualified name; run nothing.
+    List the selected tests by fully-qualified name, one per line; run nothing. The
+    projects are listed one at a time, in name order, one target framework at a time.
 
 .EXAMPLE
     .\run-unit-tests.ps1
@@ -66,10 +67,35 @@ try {
         exit 2
     }
 
+    if ($ListOnly) {
+        # dotnet test runs the projects of a solution filter (and the target frameworks of
+        # a project) in parallel, and their listings interleave within lines. List one
+        # project and one framework at a time, in a fixed order, so that each test name is
+        # on its own line.
+        $exitCode = 0
+        foreach ($project in @($listed | Sort-Object)) {
+            if ($Framework -ne "") {
+                $frameworks = @($Framework)
+            }
+            else {
+                $tfms = "" + (& dotnet msbuild $project "-getProperty:TargetFrameworks")
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                $frameworks = @($tfms.Split(";") | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+            }
+            foreach ($tfm in $frameworks) {
+                $listArgs = @("test", $project, "-c", $Configuration, "-f", $tfm, "--filter", $UnitFilter)
+                if ($NoBuild) { $listArgs += "--no-build" }
+                $listArgs += @("--list-tests", "--", "NUnit.DisplayName=FullName")
+                & dotnet @listArgs
+                if ($LASTEXITCODE -ne 0 -and $exitCode -eq 0) { $exitCode = $LASTEXITCODE }
+            }
+        }
+        exit $exitCode
+    }
+
     $dotnetArgs = @("test", $SolutionFilter, "-c", $Configuration, "--filter", $UnitFilter)
     if ($Framework -ne "") { $dotnetArgs += @("-f", $Framework) }
     if ($NoBuild) { $dotnetArgs += "--no-build" }
-    if ($ListOnly) { $dotnetArgs += @("--list-tests", "--", "NUnit.DisplayName=FullName") }
 
     & dotnet @dotnetArgs
     exit $LASTEXITCODE
