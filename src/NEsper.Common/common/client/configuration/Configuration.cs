@@ -194,13 +194,28 @@ namespace com.espertech.esper.common.client.configuration
         /// The format of the document obtained from the URL is defined in
         /// <tt>esper-configuration-(version).xsd</tt>.
         /// </summary>
-        /// <param name="url">URL from which you wish to load the configuration</param>
+        /// <param name="url">
+        /// URL from which you wish to load the configuration. Absolute <tt>file:</tt> URIs are
+        /// read from the local file system; <tt>http:</tt> and <tt>https:</tt> URIs are fetched
+        /// over HTTP.
+        /// </param>
         /// <returns>A configuration configured via the file</returns>
         /// <throws>EPException is thrown when the URL could not be access</throws>
         public Configuration Configure(Uri url)
         {
             if (Log.IsDebugEnabled) {
                 Log.Debug("configuring from url: " + url);
+            }
+
+            if (url.IsAbsoluteUri && url.IsFile) {
+                try {
+                    using var fileStream = File.OpenRead(url.LocalPath);
+                    ConfigurationParser.DoConfigure(this, fileStream, url.ToString());
+                    return this;
+                }
+                catch (IOException ioe) {
+                    throw new EPException("could not configure from URL: " + url, ioe);
+                }
             }
 
             using var httpClient = new HttpClient();
