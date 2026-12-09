@@ -127,6 +127,56 @@ namespace com.espertech.esper.compat.collections
             return list.ToArray();
         }
 
+        // ---------------------------------------------------------------- call bound
+
+        /// <summary>
+        /// Calls RemoveWhere with a predicate that fails the test when it is called more times than
+        /// the deque held items, so a removal loop that never ends fails instead of hanging.
+        /// </summary>
+        private static void BoundedRemoveWhere(
+            ArrayDeque<string> deque,
+            Func<string, bool> predicate,
+            Action<string> onRemoveItem = null)
+        {
+            var limit = deque.Count;
+            var calls = 0;
+            Func<string, bool> bounded = x => {
+                if (++calls > limit) {
+                    Assert.Fail("RemoveWhere called its predicate more than " + limit + " times");
+                }
+
+                return predicate(x);
+            };
+            if (onRemoveItem == null) {
+                deque.RemoveWhere(bounded);
+            }
+            else {
+                deque.RemoveWhere(bounded, onRemoveItem);
+            }
+        }
+
+        private static void BoundedRemoveWhere(
+            ArrayDeque<string> deque,
+            Func<string, Continuation, bool> handler,
+            Action<string> onRemoveItem = null)
+        {
+            var limit = deque.Count;
+            var calls = 0;
+            Func<string, Continuation, bool> bounded = (x, c) => {
+                if (++calls > limit) {
+                    Assert.Fail("RemoveWhere called its handler more than " + limit + " times");
+                }
+
+                return handler(x, c);
+            };
+            if (onRemoveItem == null) {
+                deque.RemoveWhere(bounded);
+            }
+            else {
+                deque.RemoveWhere(bounded, onRemoveItem);
+            }
+        }
+
         // ---------------------------------------------------------------- full check
 
         /// <summary>
@@ -341,7 +391,7 @@ namespace com.espertech.esper.compat.collections
         public void RemoveWhere_UnwrappedSingle()
         {
             var deque = LayoutU();
-            deque.RemoveWhere(x => x == "c");
+            BoundedRemoveWhere(deque, x => x == "c");
             Check(deque, new[] { "a", "b", "d", "e" });
         }
 
@@ -349,7 +399,7 @@ namespace com.espertech.esper.compat.collections
         public void RemoveWhere_UnwrappedSeveral()
         {
             var deque = LayoutU();
-            deque.RemoveWhere(x => x == "a" || x == "e");
+            BoundedRemoveWhere(deque, x => x == "a" || x == "e");
             Check(deque, new[] { "b", "c", "d" });
         }
 
@@ -357,7 +407,7 @@ namespace com.espertech.esper.compat.collections
         public void RemoveWhere_WrappedLowMiddle()
         {
             var deque = LayoutW();
-            deque.RemoveWhere(x => x == "d");
+            BoundedRemoveWhere(deque, x => x == "d");
             Check(deque, new[] { "6", "a", "b", "c", "e" });
         }
 
@@ -365,7 +415,7 @@ namespace com.espertech.esper.compat.collections
         public void RemoveWhere_AcrossSegments()
         {
             var deque = LayoutW();
-            deque.RemoveWhere(x => x == "a" || x == "d");
+            BoundedRemoveWhere(deque, x => x == "a" || x == "d");
             Check(deque, new[] { "6", "b", "c", "e" });
         }
 
@@ -374,7 +424,7 @@ namespace com.espertech.esper.compat.collections
         {
             var deque = LayoutT0();
             var seen = new List<string>();
-            deque.RemoveWhere(x => {
+            BoundedRemoveWhere(deque, x => {
                 seen.Add(x);
                 return x == "c";
             });
@@ -387,7 +437,7 @@ namespace com.espertech.esper.compat.collections
         {
             var deque = LayoutH7();
             var seen = new List<string>();
-            deque.RemoveWhere(x => {
+            BoundedRemoveWhere(deque, x => {
                 seen.Add(x);
                 return x == "a";
             });
@@ -399,7 +449,7 @@ namespace com.espertech.esper.compat.collections
         public void RemoveWhere_RemoveAll()
         {
             var deque = LayoutW();
-            deque.RemoveWhere(_ => true);
+            BoundedRemoveWhere(deque, _ => true);
             Check(deque, new string[0]);
         }
 
@@ -408,7 +458,7 @@ namespace com.espertech.esper.compat.collections
         {
             var deque = LayoutW();
             var seen = new List<string>();
-            deque.RemoveWhere(x => {
+            BoundedRemoveWhere(deque, x => {
                 seen.Add(x);
                 return false;
             });
@@ -422,7 +472,7 @@ namespace com.espertech.esper.compat.collections
             var deque = LayoutW();
             var log = new List<string>();
             var removed = new List<string>();
-            deque.RemoveWhere(
+            BoundedRemoveWhere(deque, 
                 x => {
                     log.Add("test:" + x);
                     return x == "a" || x == "d";
@@ -447,7 +497,7 @@ namespace com.espertech.esper.compat.collections
         public void RemoveWhereContinuation_WrappedLowMiddle()
         {
             var deque = LayoutW();
-            deque.RemoveWhere((x, c) => x == "d");
+            BoundedRemoveWhere(deque, (x, c) => x == "d");
             Check(deque, new[] { "6", "a", "b", "c", "e" });
         }
 
@@ -457,7 +507,7 @@ namespace com.espertech.esper.compat.collections
             var deque = LayoutW();
             var seen = new List<string>();
             var removed = new List<string>();
-            deque.RemoveWhere(
+            BoundedRemoveWhere(deque, 
                 (x, c) => {
                     seen.Add(x);
                     if (x == "c") {
@@ -479,7 +529,7 @@ namespace com.espertech.esper.compat.collections
             var deque = LayoutW();
             var seen = new List<string>();
             var removed = new List<string>();
-            deque.RemoveWhere(
+            BoundedRemoveWhere(deque, 
                 (x, c) => {
                     seen.Add(x);
                     if (x == "a") {
@@ -500,7 +550,7 @@ namespace com.espertech.esper.compat.collections
         {
             var deque = LayoutH7();
             var seen = new List<string>();
-            deque.RemoveWhere((x, c) => {
+            BoundedRemoveWhere(deque, (x, c) => {
                 seen.Add(x);
                 return x == "a";
             });
