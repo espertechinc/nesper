@@ -196,7 +196,7 @@ namespace com.espertech.esper.compat.collections
                     _array[_tail] = default!;
                 }
             }
-            else if (index > _array.Length)
+            else if (index >= _array.Length)
             {
                 throw new ArgumentOutOfRangeException();
             }
@@ -224,7 +224,9 @@ namespace com.espertech.esper.compat.collections
                 }
                 else
                 {
-                    for (var ii = 1 ; ii < _tail ; ii++)
+                    // the item is in the low segment (0 .. _tail - 1): shift the
+                    // items that follow it down by one slot.
+                    for (var ii = tindex + 1 ; ii < _tail ; ii++)
                         _array[ii - 1] = _array[ii];
 
                     if (--_tail < 0)
@@ -238,6 +240,8 @@ namespace com.espertech.esper.compat.collections
 
         public void RemoveAt(int index)
         {
+            if (index < 0 || index >= Count)
+                throw new ArgumentOutOfRangeException(nameof(index));
             index = (_head + index) % _array.Length;
             RemoveInternal(ref index, 0);
         }
@@ -246,88 +250,52 @@ namespace com.espertech.esper.compat.collections
             Func<T, Continuation, bool> handler,
             Action<T> onRemoveItem = null)
         {
-            T value;
+            var count = Count;
+            if (count == 0)
+                return;
 
+            var length = _array.Length;
             var continuation = new Continuation(true);
+            var kept = 0;
 
-            if (_tail > _head)
+            // Single pass over the items in deque order. Kept items are compacted
+            // towards the head; once the handler stops the walk, the remaining items
+            // are kept as they are.
+            for (var ii = 0; ii < count; ii++)
             {
-                for (var ii = _head; continuation.Value && ii < _tail; ii++)
+                var value = _array[(_head + ii) % length];
+                if (continuation.Value && handler.Invoke(value, continuation))
                 {
-                    if (handler.Invoke(value = _array[ii], continuation))
-                    {
-                        if (RemoveInternal(ref ii, true))
-                            onRemoveItem?.Invoke(value);
-                        --ii;
-                    }
+                    onRemoveItem?.Invoke(value);
+                    continue;
                 }
+
+                if (kept != ii)
+                    _array[(_head + kept) % length] = value;
+                kept++;
             }
-            else if (_tail != _head)
-            {
-                for (var ii = _head; continuation.Value && ii < _array.Length; ii++)
-                {
-                    if (handler.Invoke(value = _array[ii], continuation))
-                    {
-                        if (RemoveInternal(ref ii, true))
-                            onRemoveItem?.Invoke(value);
-                        --ii;
-                    }
-                }
-                for (var ii = 0; continuation.Value && ii < _tail; ii++)
-                {
-                    if (handler.Invoke(value = _array[ii], continuation))
-                    {
-                        if (RemoveInternal(ref ii, true))
-                            onRemoveItem?.Invoke(value);
-                        --ii;
-                    }
-                }
-            }
+
+            // clear the slots vacated by the removed items
+            for (var ii = kept; ii < count; ii++)
+                _array[(_head + ii) % length] = default!;
+
+            _tail = (_head + kept) % length;
         }
 
         public void RemoveWhere(
             Func<T, bool> predicate,
             Action<T> onRemoveItem = null)
         {
-            T value;
-
-            if (_tail > _head)
-            {
-                for (var ii = _head; ii < _tail; ii++)
-                {
-                    if (predicate.Invoke(value = _array[ii]))
-                    {
-                        if (RemoveInternal(ref ii, true))
-                            onRemoveItem?.Invoke(value);
-                        --ii;
-                    }
-                }
-            }
-            else if (_tail != _head)
-            {
-                for (var ii = _head; ii < _array.Length; ii++)
-                {
-                    if (predicate.Invoke(value = _array[ii]))
-                    {
-                        if (RemoveInternal(ref ii, true))
-                            onRemoveItem?.Invoke(value);
-                        --ii;
-                    }
-                }
-                for (var ii = 0; ii < _tail; ii++)
-                {
-                    if (predicate.Invoke(value = _array[ii]))
-                    {
-                        if (RemoveInternal(ref ii, true))
-                            onRemoveItem?.Invoke(value);
-                        --ii;
-                    }
-                }
-            }
+            RemoveWhere((value, continuation) => predicate.Invoke(value), onRemoveItem);
         }
         
         public bool Remove(T item)
         {
+            if (_tail == _head)
+            {
+                return false;
+            }
+
             if (_tail > _head)
             {
                 for (var ii = _head; ii < _tail; ii++)
