@@ -17,6 +17,7 @@ using com.espertech.esper.common.@internal.support;
 using com.espertech.esper.common.@internal.supportunit.db;
 using com.espertech.esper.compat;
 using com.espertech.esper.compat.logging;
+using com.espertech.esper.testsupport.database;
 
 using NUnit.Framework;
 using NUnit.Framework.Legacy;
@@ -26,6 +27,7 @@ namespace com.espertech.esper.common.@internal.epl.historical.database.connectio
     [TestFixture]
     [Category("DatabaseTest")]
     [Category("IntegrationTest")]
+    [RequiresDatabase]
     public class TestDatabaseDmConnFactory : AbstractCommonTest
     {
         [SetUp]
@@ -92,7 +94,7 @@ namespace com.espertech.esper.common.@internal.epl.historical.database.connectio
 
         private void TryAndCloseConnectionWithFactory(Func<DatabaseDriverConnFactory> connectionFactory)
         {
-            TryAndCloseConnection(connectionFactory.Invoke());
+            TryAndCloseConnection(connectionFactory.Invoke().Driver.CreateConnection());
         }
 
         private void TryAndCloseConnection(ConnectionFactoryDesc connectionFactoryDesc)
@@ -102,17 +104,29 @@ namespace com.espertech.esper.common.@internal.epl.historical.database.connectio
                 new StatefulDriverResolver(),
                 (DriverConnectionFactoryDesc) config.ConnectionFactoryDesc,
                 config.ConnectionSettings);
-            TryAndCloseConnection(connectionFactory);
+            var connection = connectionFactory.Driver.CreateConnection();
+            TryAndCloseConnection(connection);
         }
 
-        private void TryAndCloseConnection(DatabaseDriverConnFactory connectionFactory)
+        private void TryAndCloseConnection(DbConnection connection)
         {
-            var driver = connectionFactory.Driver;
-            var connection = driver.CreateConnection();
             using (var stmt = connection.CreateCommand())
             {
                 stmt.CommandType = CommandType.Text;
-                stmt.CommandText = driver.ValidationQuery;
+                switch (connection.GetType().Name)
+                {
+                    case "MySqlConnection":
+                        stmt.CommandText = "select 1 from dual";
+                        break;
+
+                    case "NpgsqlConnection":
+                        stmt.CommandText = "select 1";
+                        break;
+
+                    default:
+                        throw new IllegalStateException("unrecognized driver");
+                }
+
                 using (DbDataReader result = stmt.ExecuteReader())
                 {
                     ClassicAssert.IsTrue(result.Read());

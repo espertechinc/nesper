@@ -99,14 +99,15 @@ namespace com.espertech.esper.common.@internal.epl.approx.countminsketch
             UpdateAssert(state, "c", "a=3,e=3,c=4");
         }
 
-        [Test]
-        public void TestTopK()
+        [TestCase(3)]
+        [TestCase(27)]
+        public void TestTopK(int seed)
         {
             var space = 10000;
             var points = 100000;
             var topkMax = 100;
 
-            var random = new Random();
+            var random = new Random(seed);
             var topk = new CountMinSketchStateTopk(topkMax);
             var sent = new Dictionary<ByteBuffer, long>();
             for (var i = 0; i < points; i++)

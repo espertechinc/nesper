@@ -31,4 +31,7 @@
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </None>
     </ItemGroup>
+    <ItemGroup>
+        <Compile Include="..\Shared\Database\*.cs" Link="support\database\%(Filename)%(Extension)" />
+    </ItemGroup>
 </Project>

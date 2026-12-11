@@ -1,0 +1,2 @@
+# The script runs under bash, so keep LF endings on every platform.
+check-major-upgrade.sh text eol=lf
