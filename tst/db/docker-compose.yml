@@ -2,19 +2,26 @@ name: nesper-testing
 
 services:
   database:
-    # Official Postgres image from DockerHub (we use the last version)
-    image: postgres:latest
-     # Map host port 5432 to container port 5432
+    # Pinned to the current PostgreSQL major. Dependabot (.github/dependabot.yml) opens a PR
+    # for each new major. This is the only place the version is set; the CI example starts
+    # the database from this file.
+    image: postgres:19
     ports:
-      - "5432:5432"
+      - "${NESPER_PG_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: esper
       POSTGRES_USER: esper
       POSTGRES_PASSWORD: 3sp3rP@ssw0rd
     volumes:
-      - ../etc/regression/create_testdb_pgsql.sql:/docker-entrypoint-initdb.d/create_testdb.sql
+      - ../etc/regression/create_testdb_pgsql.sql:/docker-entrypoint-initdb.d/create_testdb.sql:ro
+      # Images 18+ keep PGDATA at /var/lib/postgresql/<major>/docker, so a new major
+      # starts on a fresh, schema-loaded database. Do not mount .../data or set PGDATA.
+      - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U esper"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U esper -d esper"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+
+volumes:
+  pgdata:
