@@ -6,6 +6,7 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
+using System;
 using System.IO;
 using System.Linq;
 
@@ -98,23 +99,38 @@ namespace com.espertech.esperio.regression.adapter
 		[Test]
 		public void TestWriteCSV()
 		{
-			RunAssertion("MyXMLEvent", DefaultSupportGraphEventUtil.GetXMLEvents(), true);
-			RunAssertion("MyOAEvent", DefaultSupportGraphEventUtil.GetOAEvents(), true);
-			RunAssertion("MyMapEvent", DefaultSupportGraphEventUtil.GetMapEvents(), false);
-			RunAssertion("MyDefaultSupportGraphEvent", DefaultSupportGraphEventUtil.GetPONOEvents(), true);
+			// each run writes into its own folder, so concurrent runs and stale files never collide
+			var folder = Path.Combine(Path.GetTempPath(), "nesper-filesink-" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(folder);
+			try {
+				RunAssertion(folder, "MyXMLEvent", DefaultSupportGraphEventUtil.GetXMLEvents(), true);
+				RunAssertion(folder, "MyOAEvent", DefaultSupportGraphEventUtil.GetOAEvents(), true);
+				RunAssertion(folder, "MyMapEvent", DefaultSupportGraphEventUtil.GetMapEvents(), false);
+				RunAssertion(folder, "MyDefaultSupportGraphEvent", DefaultSupportGraphEventUtil.GetPONOEvents(), true);
 
-			CompileDeploy(_runtime, "@public @buseventtype create json schema MyJsonEvent(MyDouble double, MyInt int, MyString string)");
-			RunAssertion("MyJsonEvent", DefaultSupportGraphEventUtil.GetJsonEvents(), true);
+				CompileDeploy(_runtime, "@public @buseventtype create json schema MyJsonEvent(MyDouble double, MyInt int, MyString string)");
+				RunAssertion(folder, "MyJsonEvent", DefaultSupportGraphEventUtil.GetJsonEvents(), true);
+			}
+			finally {
+				try {
+					Directory.Delete(folder, true);
+				}
+				catch (IOException) {
+					// ignored
+				}
+				catch (UnauthorizedAccessException) {
+					// ignored
+				}
+			}
 		}
 
 		private void RunAssertion(
+			string folder,
 			string typeName,
 			object[] events,
 			bool append)
 		{
-			// test classpath file
-			var tempPath = Path.GetTempPath();
-			var tempFile = Path.Combine(tempPath, "out_1.csv").Replace("\\", "/");
+			var tempFile = Path.Combine(folder, "out_1.csv").Replace("\\", "/");
 
 			try {
 				var graph =
