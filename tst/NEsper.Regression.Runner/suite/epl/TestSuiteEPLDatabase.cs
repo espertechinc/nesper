@@ -18,6 +18,7 @@ using com.espertech.esper.regressionlib.support.bean;
 using com.espertech.esper.regressionlib.support.util;
 using com.espertech.esper.regressionrun.runner;
 using com.espertech.esper.regressionrun.suite.core;
+using com.espertech.esper.testsupport.database;
 
 using NUnit.Framework;
 
@@ -29,6 +30,7 @@ namespace com.espertech.esper.regressionrun.suite.epl
     [TestFixture]
     [Category("DatabaseTest")]
     [Category("IntegrationTest")]
+    [RequiresDatabase]
     public class TestSuiteEPLDatabase : AbstractTestBase
     {
         public TestSuiteEPLDatabase() : base(Configure)
@@ -183,6 +185,7 @@ namespace com.espertech.esper.regressionrun.suite.epl
         /// </code>
         /// </summary>
 
+        [RequiresDatabase]
         public class TestEPLDatabase2StreamOuterJoin : AbstractTestBase
         {
             public TestEPLDatabase2StreamOuterJoin() : base(Configure) { }
@@ -222,6 +225,7 @@ namespace com.espertech.esper.regressionrun.suite.epl
         /// </code>
         /// </summary>
 
+        [RequiresDatabase]
         public class TestEPLDatabaseJoin : AbstractTestBase
         {
             public TestEPLDatabaseJoin() : base(Configure)
@@ -293,6 +297,7 @@ namespace com.espertech.esper.regressionrun.suite.epl
         /// </code>
         /// </summary>
 
+        [RequiresDatabase]
         public class TestEPLDatabaseJoinPerfWithCache : AbstractTestBase
         {
             public TestEPLDatabaseJoinPerfWithCache() : base(Configure) { }
@@ -332,6 +337,7 @@ namespace com.espertech.esper.regressionrun.suite.epl
         /// </code>
         /// </summary>
 
+        [RequiresDatabase]
         public class TestEPLDatabase3StreamOuterJoin : AbstractTestBase
         {
             public TestEPLDatabase3StreamOuterJoin() : base(Configure) { }
@@ -350,6 +356,7 @@ namespace com.espertech.esper.regressionrun.suite.epl
         /// </code>
         /// </summary>
 
+        [RequiresDatabase]
         public class TestEPLDatabaseHintHook : AbstractTestBase
         {
             public TestEPLDatabaseHintHook() : base(Configure) { }
@@ -371,6 +378,7 @@ namespace com.espertech.esper.regressionrun.suite.epl
         /// </code>
         /// </summary>
 
+        [RequiresDatabase]
         public class TestEPLDatabaseJoinOptions : AbstractTestBase
         {
             public TestEPLDatabaseJoinOptions() : base(Configure) { }
@@ -392,6 +400,7 @@ namespace com.espertech.esper.regressionrun.suite.epl
         /// </code>
         /// </summary>
 
+        [RequiresDatabase]
         public class TestEPLDatabaseNoJoinIterate : AbstractTestBase
         {
             public TestEPLDatabaseNoJoinIterate() : base(Configure) { }

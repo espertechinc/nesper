@@ -13,6 +13,7 @@ using com.espertech.esper.regressionlib.suite.epl.database;
 using com.espertech.esper.regressionlib.support.util;
 using com.espertech.esper.regressionrun.runner;
 using com.espertech.esper.regressionrun.suite.core;
+using com.espertech.esper.testsupport.database;
 
 using NUnit.Framework;
 
@@ -21,6 +22,7 @@ namespace com.espertech.esper.regressionrun.suite.epl
     [TestFixture]
     [Category("DatabaseTest")]
     [Category("IntegrationTest")]
+    [RequiresDatabase]
     public class TestSuiteEPLDatabaseWConfig : AbstractTestContainer
     {
         private void Run(EPLDatabaseQueryResultCache exec)

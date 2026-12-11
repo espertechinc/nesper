@@ -17,6 +17,7 @@ using com.espertech.esper.common.@internal.support;
 using com.espertech.esper.common.@internal.supportunit.db;
 using com.espertech.esper.compat;
 using com.espertech.esper.compat.logging;
+using com.espertech.esper.testsupport.database;
 
 using NUnit.Framework;
 using NUnit.Framework.Legacy;
@@ -26,6 +27,7 @@ namespace com.espertech.esper.common.@internal.epl.historical.database.connectio
     [TestFixture]
     [Category("DatabaseTest")]
     [Category("IntegrationTest")]
+    [RequiresDatabase]
     public class TestDatabaseDmConnFactory : AbstractCommonTest
     {
         [SetUp]
