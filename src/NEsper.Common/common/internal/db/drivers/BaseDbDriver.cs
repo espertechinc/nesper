@@ -69,6 +69,17 @@ namespace com.espertech.esper.common.@internal.db.drivers
         protected abstract string ParamPrefix { get; }
 
         /// <summary>
+        /// Gets the validation query: a cheap statement that returns one row whose first
+        /// column is 1, used to check that a connection is alive. It is part of the
+        /// database dialect, like <see cref="ParamPrefix"/>, but public because callers
+        /// outside the driver use it. The default, <c>select 1</c>, works on most databases;
+        /// override it for a database that needs other syntax (for example Oracle,
+        /// <c>select 1 from dual</c>).
+        /// </summary>
+        /// <value>The validation query text.</value>
+        public virtual string ValidationQuery => "select 1";
+
+        /// <summary>
         /// Gets or sets the connection string.
         /// </summary>
         /// <value>The connection string.</value>
