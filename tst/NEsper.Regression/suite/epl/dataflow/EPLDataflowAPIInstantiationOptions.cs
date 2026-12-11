@@ -31,7 +31,7 @@ namespace com.espertech.esper.regressionlib.suite.epl.dataflow
             var execs = new List<RegressionExecution>();
 #if REGRESSION_EXECUTIONS
             WithParameterInjectionCallback(execs);
-            With(OperatorInjectionCallback)(execs);
+            WithOperatorInjectionCallback(execs);
 #endif
             return execs;
         }
@@ -64,8 +64,11 @@ namespace com.espertech.esper.regressionlib.suite.epl.dataflow
                 var myParameterProvider = new MyParameterProvider(Collections.SingletonDataMap("propTwo", "def"));
                 options.WithParameterProvider(myParameterProvider);
 
+                MyOp.GetAndClearInstances();
                 env.Runtime.DataFlowService.Instantiate(env.DeploymentId("flow"), "MyDataFlowOne", options);
-                var myOp = MyOp.GetAndClearInstances()[0];
+                var instances = MyOp.GetAndClearInstances();
+                ClassicAssert.AreEqual(1, instances.Count);
+                var myOp = instances[0];
                 ClassicAssert.AreEqual("abc", myOp.PropOne);
                 ClassicAssert.AreEqual("def", myOp.PropTwo);
 
@@ -109,6 +112,7 @@ namespace com.espertech.esper.regressionlib.suite.epl.dataflow
                 options.WithOperatorProvider(myOperatorProvider);
 
                 env.Runtime.DataFlowService.Instantiate(env.DeploymentId("flow"), "MyDataFlowOne", options);
+                MyOp.GetAndClearInstances();
 
                 ClassicAssert.AreEqual(1, myOperatorProvider.contextMap.Count);
                 var context = myOperatorProvider.contextMap.Get("MyOp");

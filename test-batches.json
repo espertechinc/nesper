@@ -38,7 +38,7 @@
       "enabled": true,
       "timeout": 600000,
       "requiresDatabase": false,
-      "description": "Dataflow tests - some isolation issues"
+      "description": "Dataflow tests"
     },
     {
       "name": "EPL-FromClause",
@@ -148,15 +148,7 @@
   ],
   "isolatedTests": {
     "description": "Tests that should run in isolation due to state pollution",
-    "tests": [
-      {
-        "name": "WithParameterInjectionCallback-Isolated",
-        "filter": "FullyQualifiedName~WithParameterInjectionCallback",
-        "enabled": false,
-        "timeout": 120000,
-        "reason": "Fails when run with other dataflow tests due to static state pollution"
-      }
-    ]
+    "tests": []
   },
   "knownFailures": {
     "description": "Known failing tests - documented for reference",
