@@ -86,15 +86,16 @@ namespace com.espertech.esper.compat.concurrency
 
         protected override void QueueTask(Task task)
         {
-            if (_isShutdown)
-            {
-                throw new IllegalStateException("task scheduler is shutdown");
-            }
-
-            Interlocked.Increment(ref _numSubmitted);
-
             lock (_tasks)
             {
+                // checked under the lock, so that a task is never queued once the threads may have exited
+                if (_isShutdown)
+                {
+                    throw new IllegalStateException("task scheduler is shutdown");
+                }
+
+                Interlocked.Increment(ref _numSubmitted);
+
                 _tasks.AddLast(task);
                 Monitor.Pulse(_tasks);
             }
@@ -170,7 +171,12 @@ namespace com.espertech.esper.compat.concurrency
                 Log.Info(".Shutdown - Marking instance {0} to avoid further queuing", _id);
             }
 
-            _isShutdown = true;
+            lock (_tasks)
+            {
+                _isShutdown = true;
+                // wake the idle threads, so that they exit now rather than when their wait times out
+                Monitor.PulseAll(_tasks);
+            }
 
             // Wait for the threads to shutdown
             for (int ii = 0; ii < _threads.Count; ii++) {
