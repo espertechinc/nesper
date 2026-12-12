@@ -446,6 +446,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
             Assert.That(failures, Is.Empty, "failures of the nested sends");
             Assert.That(processed.Keys, Is.EquivalentTo(new[] { "first", "second", "back" }), "events processed");
+            Assert.That(processed.Values, Is.All.EqualTo(1), "times each event was processed");
             AssertWriteAvailable(first.RuntimeInstanceWideLock);
             AssertWriteAvailable(second.RuntimeInstanceWideLock);
         }
@@ -500,10 +501,15 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             runtime.EventService.SendEventBean(new LockEventX(), "LockEventX");
             Assert.That(processed.Value, Is.EqualTo(1), "events processed while the write lock is held");
 
+            // The holder may always read, so the lock is tried from other threads.
             inner.Dispose();
-            Assert.That(ReadAvailable(rwLock, 200), Is.False, "read after the first release");
+            var readElsewhere = true;
+            Start(() => readElsewhere = ReadAvailable(rwLock, 200)).AwaitSuccess("reading on another thread");
+            Assert.That(readElsewhere, Is.False, "read after the first release");
+
             outer.Dispose();
-            Assert.That(ReadAvailable(rwLock, (long) Generous.TotalMilliseconds), Is.True, "read after the second release");
+            Start(() => readElsewhere = ReadAvailable(rwLock, 5000)).AwaitSuccess("reading on another thread");
+            Assert.That(readElsewhere, Is.True, "read after the second release");
         }
 
         [Test]
@@ -536,6 +542,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 .AwaitSuccess("the send whose statement deploys");
 
             Assert.That(thrown, Is.InstanceOf<EPDeployLockException>(), "outcome of the deploy from inside processing");
+            Assert.That(thrown.InnerException, Is.Not.Null, "cause of the refused deploy");
             Assert.That(thrown.InnerException, Is.Not.InstanceOf<TimeoutException>(), "cause of the refused deploy");
             Assert.That(delivered.Value, Is.EqualTo(1), "events processed");
             Start(() => runtime.DeploymentService.Deploy(compiled)).AwaitSuccess("a later deploy");
