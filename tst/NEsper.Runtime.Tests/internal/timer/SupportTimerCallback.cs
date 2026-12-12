@@ -6,33 +6,58 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
-using System.Threading;
-
-using com.espertech.esper.compat;
-using com.espertech.esper.compat.logging;
+using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace com.espertech.esper.runtime.@internal.timer
 {
+    /// <summary>
+    /// Counts timer callbacks and records when each one arrived, as a <see cref="Stopwatch"/> timestamp.
+    /// Kept cheap because it runs on the timer thread.
+    /// </summary>
     public class SupportTimerCallback : ITimerCallback
     {
-        private AtomicLong numInvoked = new AtomicLong();
+        private readonly object _lock = new object();
+        private readonly List<long> _timestamps = new List<long>();
 
         public void TimerCallback()
         {
-            var current = numInvoked.IncrementAndGet();
-            Log.Debug(".timerCallback numInvoked=" + current + " thread=" + Thread.CurrentThread);
+            lock (_lock)
+            {
+                _timestamps.Add(Stopwatch.GetTimestamp());
+            }
         }
 
         public long Count
         {
-            get => numInvoked.Get();
+            get
+            {
+                lock (_lock)
+                {
+                    return _timestamps.Count;
+                }
+            }
         }
 
         public long GetAndResetCount()
         {
-            return numInvoked.GetAndSet(0);
+            lock (_lock)
+            {
+                long count = _timestamps.Count;
+                _timestamps.Clear();
+                return count;
+            }
         }
 
-        private static readonly ILog Log = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
+        /// <summary>
+        /// Returns a copy of the timestamps of the callbacks counted so far, oldest first.
+        /// </summary>
+        public long[] GetTimestamps()
+        {
+            lock (_lock)
+            {
+                return _timestamps.ToArray();
+            }
+        }
     }
 } // end of namespace
