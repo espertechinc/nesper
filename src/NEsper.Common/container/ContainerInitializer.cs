@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 using Castle.MicroKernel.Registration;
@@ -31,6 +32,19 @@ namespace com.espertech.esper.container
     /// </summary>
     public static class ContainerInitializer
     {
+        /// <summary>
+        /// Category of the lock that every event takes for read and every deployment change takes for write.
+        /// </summary>
+        private const string EventProcessingLockCategory = "EventProcLock";
+
+        /// <summary>
+        /// Category of the filter service's lock: the full name of the runtime's FilterServiceLockCoarse class, which
+        /// this assembly cannot reference. If that class is renamed or moved, this has to change with it, or the
+        /// filter service silently gets the default lock.
+        /// </summary>
+        private const string FilterServiceLockCategory =
+            "com.espertech.esper.runtime.internal.filtersvcimpl.FilterServiceLockCoarse";
+
         private static void RegisterDatabaseDriver(this ContainerImpl container, Type driverType)
         {
             container.WindsorContainer.Register(
@@ -153,8 +167,16 @@ namespace com.espertech.esper.container
 
         private static IReaderWriterLockManager DefaultRWLockManager()
         {
+            // Every event takes these two locks for read, whatever statements it matches, so their read side has to
+            // scale with the number of sending threads. Other locks exist once per statement or context partition,
+            // where the memory that the striped lock takes would add up.
+            Func<int, IReaderWriterLock> stripedLockFactory = lockTimeout => new StripedReaderWriterLock(lockTimeout);
             return new DefaultReaderWriterLockManager(
-                lockTimeout => new SlimReaderWriterLock(lockTimeout));
+                lockTimeout => new SlimReaderWriterLock(lockTimeout),
+                new Dictionary<string, Func<int, IReaderWriterLock>> {
+                    { EventProcessingLockCategory, stripedLockFactory },
+                    { FilterServiceLockCategory, stripedLockFactory }
+                });
         }
 
         private static IThreadLocalManager DefaultThreadLocalManager()
