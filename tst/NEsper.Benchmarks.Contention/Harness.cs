@@ -80,6 +80,8 @@ public struct ThreadResult
 {
     public long Ops;
     public long WaitTicks;
+    /// <summary>Time spent releasing the lock; only the read-lock scenario measures it.</summary>
+    public long ReleaseTicks;
 }
 
 /// <summary>One measured run: N threads for a fixed time, with the process counters around it.</summary>
@@ -93,6 +95,7 @@ public sealed class RunResult
     public double CpuSeconds;
     public long LockContention;
     public long WaitTicks;
+    public long ReleaseTicks;
     public int Gen0;
     public int Gen2;
     public string Extra = "";
@@ -100,6 +103,7 @@ public sealed class RunResult
     public double OpsPerSecond => Ops / WallSeconds;
     /// <summary>CPU used, as a percentage of the whole machine (all logical processors).</summary>
     public double MachineCpuPercent => 100.0 * CpuSeconds / (WallSeconds * Environment.ProcessorCount);
+    public double ReleaseFraction => Threads == 0 ? 0 : (double) ReleaseTicks / Stopwatch.Frequency / (WallSeconds * Threads);
     /// <summary>Fraction of the worker threads' time spent waiting to acquire the lock under test.</summary>
     public double WaitFraction => Threads == 0 ? 0 : (double) WaitTicks / Stopwatch.Frequency / (WallSeconds * Threads);
 }
@@ -157,6 +161,7 @@ public static class Runner
             WallSeconds = sw.Elapsed.TotalSeconds,
             Ops = results.Sum(r => r.Ops),
             WaitTicks = results.Sum(r => r.WaitTicks),
+            ReleaseTicks = results.Sum(r => r.ReleaseTicks),
             CpuSeconds = (process.TotalProcessorTime - cpu0).TotalSeconds,
             LockContention = Monitor.LockContentionCount - contention0,
             Gen0 = GC.CollectionCount(0) - gen0,

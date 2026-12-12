@@ -12,8 +12,10 @@ namespace NEsper.Benchmarks.Contention;
 /// dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Contention -- exclusive [--threads 1,2,4,8,16,32] [--seconds 2] [--inner 20] [--outer 200] [--variants a,b]
 /// dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Contention -- read-lock [--inner 200] [--outer 0] [--writer-ms 0] [--writer-hold 2000]
 /// dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Contention -- magictype [--outer 0]
-/// dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Contention -- engine [--mode disjoint|shared] [--churn-ms 0] [--variants void,default,striped]
+/// dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Contention -- engine [--mode disjoint|shared|mapped-typed|mapped-object|named-window] [--churn-ms 0] [--variants void,default,striped]
 /// dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Contention -- sample [--timeline] -- pwsh ./run-unit-tests.ps1 -NoBuild
+/// dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Contention -- compile [--statements 1,2,3,10] [--iterations 15]
+/// dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Contention -- stacks --tool dotnet-stack -- dotnet test ... --no-build
 /// </code>
 /// </summary>
 public static class Program
@@ -21,7 +23,7 @@ public static class Program
     public static int Main(string[] args)
     {
         if (args.Length == 0) {
-            Console.Error.WriteLine("scenarios: exclusive | read-lock | magictype | engine | sample (see Program.cs)");
+            Console.Error.WriteLine("scenarios: exclusive | read-lock | magictype | engine | compile | sample | stacks (see Program.cs)");
             return 2;
         }
         var rest = args.Skip(1).ToArray();
@@ -30,6 +32,8 @@ public static class Program
             case "read-lock": ReadLockScenario.Run(new Options(rest)); return 0;
             case "magictype": MagicTypeScenario.Run(new Options(rest)); return 0;
             case "engine": EngineScenario.Run(new Options(rest)); return 0;
+            case "compile": CompileScenario.Run(new Options(rest)); return 0;
+            case "stacks": return StackSampler.Run(rest);
             case "sample": return CpuSampler.Run(rest);
             default:
                 Console.Error.WriteLine("unknown scenario " + args[0]);

@@ -27,7 +27,7 @@ public static class ReadLockScenario
                 var rw = Make(variant);
                 using var writer = writerMs > 0 && rw != null ? new PeriodicWriter(rw, writerMs, writerHold) : null;
                 var r = Runner.Run("read-lock", variant, threads, options.Seconds, _ => Body(rw, inner, outer));
-                r.Extra = $"inner={inner};outer={outer};writes={writer?.Stop() ?? 0}";
+                r.Extra = $"inner={inner};outer={outer};writes={writer?.Stop() ?? 0};release_fraction={r.ReleaseFraction:F3}";
                 Report.Row(r, "none");
             }
         }
@@ -59,10 +59,13 @@ public static class ReadLockScenario
             var result = new ThreadResult();
             while (!stop.Stop) {
                 var t0 = Stopwatch.GetTimestamp();
+                long t1;
                 using (read.AcquireScope()) {
                     result.WaitTicks += Stopwatch.GetTimestamp() - t0;
                     Work.Spin(inner);
+                    t1 = Stopwatch.GetTimestamp();
                 }
+                result.ReleaseTicks += Stopwatch.GetTimestamp() - t1;
                 Work.Spin(outer);
                 result.Ops++;
             }
