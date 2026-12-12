@@ -11,7 +11,6 @@ using System.Collections.Generic;
 using System.Linq.Expressions;
 
 using com.espertech.esper.compat.collections;
-using com.espertech.esper.compat.threading.locks;
 using com.espertech.esper.compat.util;
 
 namespace com.espertech.esper.compat.magic
@@ -29,6 +28,24 @@ namespace com.espertech.esper.compat.magic
         /// <param name="typeCasterFactory">The type caster factory.</param>
         public MagicMarker(GenericTypeCasterFactory typeCasterFactory) {
             _typeCasterFactory = typeCasterFactory;
+
+            // The factories read the type caster factory at each call, so cached ones use a replacement.
+            _collectionFactories = new BuildOnceCache<Type, Func<object, ICollection<object>>>(
+                t => {
+                    var intermediate = NewCollectionFactory(t);
+                    return o => intermediate.Invoke(o, _typeCasterFactory);
+                });
+            _listFactories = new BuildOnceCache<Type, Func<object, IList<object>>>(
+                t => {
+                    var intermediate = NewListFactory(t);
+                    return o => intermediate.Invoke(o, _typeCasterFactory);
+                });
+            _dictionaryFactories = new BuildOnceCache<Type, Func<object, IDictionary<object, object>>>(
+                t => {
+                    var intermediate = NewDictionaryFactory(t);
+                    return o => intermediate.Invoke(o, _typeCasterFactory);
+                });
+            _stringDictionaryFactories = new BuildOnceCache<Type, Func<object, IDictionary<string, object>>>(NewStringDictionaryFactory);
         }
 
         /// <summary>
@@ -40,9 +57,7 @@ namespace com.espertech.esper.compat.magic
         }
 
         #region Collection Factory
-        private readonly ILockable _collectionFactoryTableLock = new MonitorSlimLock(60000);
-        private readonly IDictionary<Type, Func<object, ICollection<object>>> _collectionFactoryTable =
-            new Dictionary<Type, Func<object, ICollection<object>>>();
+        private readonly BuildOnceCache<Type, Func<object, ICollection<object>>> _collectionFactories;
 
         /// <summary>
         /// Creates a factory object that produces wrappers (MagicCollection) instances for a
@@ -55,15 +70,7 @@ namespace com.espertech.esper.compat.magic
         /// <returns></returns>
         public Func<object, ICollection<object>> GetCollectionFactory(Type t)
         {
-            using(_collectionFactoryTableLock.Acquire()) {
-                if (! _collectionFactoryTable.TryGetValue(t, out var collectionFactory)) {
-                    var intermediate = NewCollectionFactory(t);
-                    collectionFactory = o => intermediate.Invoke(o, _typeCasterFactory);
-                    _collectionFactoryTable[t] = collectionFactory;
-                }
-
-                return collectionFactory;
-            }
+            return _collectionFactories.Get(t);
         }
 
         public ICollection<object> GetCollection(Object o)
@@ -112,23 +119,11 @@ namespace com.espertech.esper.compat.magic
         #endregion
 
         #region List Factory
-        private readonly ILockable _listFactoryTableLock = new MonitorSlimLock(60000);
-        private readonly IDictionary<Type, Func<object, IList<object>>> _listFactoryTable =
-            new Dictionary<Type, Func<object, IList<object>>>();
+        private readonly BuildOnceCache<Type, Func<object, IList<object>>> _listFactories;
 
         public Func<object, IList<object>> GetListFactory(Type t)
         {
-            using (_listFactoryTableLock.Acquire())
-            {
-                if (!_listFactoryTable.TryGetValue(t, out var listFactory))
-                {
-                    var intermediate = NewListFactory(t);
-                    listFactory = o => intermediate.Invoke(o, _typeCasterFactory);
-                    _listFactoryTable[t] = listFactory;
-                }
-
-                return listFactory;
-            }
+            return _listFactories.Get(t);
         }
 
         public static IList<object> NewMagicList<TV>(object o, GenericTypeCasterFactory typeCasterFactory)
@@ -177,9 +172,7 @@ namespace com.espertech.esper.compat.magic
         #endregion
 
         #region Dictionary Factory
-        private readonly ILockable _dictionaryFactoryTableLock = new MonitorSlimLock(60000);
-        private readonly IDictionary<Type, Func<object, IDictionary<object, object>>> _dictionaryFactoryTable =
-            new Dictionary<Type, Func<object, IDictionary<object, object>>>();
+        private readonly BuildOnceCache<Type, Func<object, IDictionary<object, object>>> _dictionaryFactories;
 
         /// <summary>
         /// Creates a factory object that produces wrappers (MagicStringDictionary) instances for
@@ -192,17 +185,7 @@ namespace com.espertech.esper.compat.magic
         /// <returns></returns>
         public Func<object, IDictionary<object, object>> GetDictionaryFactory(Type t)
         {
-            using(_dictionaryFactoryTableLock.Acquire())
-            {
-                if (!_dictionaryFactoryTable.TryGetValue(t, out var dictionaryFactory))
-                {
-                    var intermediate = NewDictionaryFactory(t);
-                    dictionaryFactory = o => intermediate.Invoke(o, _typeCasterFactory);
-                    _dictionaryFactoryTable[t] = dictionaryFactory;
-                }
-
-                return dictionaryFactory;
-            }
+            return _dictionaryFactories.Get(t);
         }
 
         public static IDictionary<object, object> NewMagicDictionary<TK, TV>(object o, GenericTypeCasterFactory typeCasterFactory)
@@ -244,9 +227,7 @@ namespace com.espertech.esper.compat.magic
         #endregion
 
         #region String Dictionary Factory
-        private readonly ILockable _stringDictionaryFactoryTableLock = new MonitorSlimLock(60000);
-        private readonly IDictionary<Type, Func<object, IDictionary<string, object>>> _stringDictionaryFactoryTable =
-            new Dictionary<Type, Func<object, IDictionary<string, object>>>();
+        private readonly BuildOnceCache<Type, Func<object, IDictionary<string, object>>> _stringDictionaryFactories;
 
         public IDictionary<string,object> GetStringDictionary(Object o)
         {
@@ -267,16 +248,7 @@ namespace com.espertech.esper.compat.magic
         /// <returns></returns>
         public Func<object, IDictionary<string, object>> GetStringDictionaryFactory(Type t)
         {
-            using (_stringDictionaryFactoryTableLock.Acquire())
-            {
-                if (!_stringDictionaryFactoryTable.TryGetValue(t, out var stringDictionaryFactory))
-                {
-                    stringDictionaryFactory = NewStringDictionaryFactory(t);
-                    _stringDictionaryFactoryTable[t] = stringDictionaryFactory;
-                }
-
-                return stringDictionaryFactory;
-            }
+            return _stringDictionaryFactories.Get(t);
         }
 
         public static IDictionary<string, object> NewMagicStringDictionary<TV>(object o)
