@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using com.espertech.esper.common.client;
@@ -10,6 +11,7 @@ using com.espertech.esper.compat.threading.locks;
 using com.espertech.esper.compiler.client;
 using com.espertech.esper.container;
 using com.espertech.esper.runtime.client;
+using com.espertech.esper.runtime.@internal.kernel.service;
 
 namespace NEsper.Benchmarks.Contention;
 
@@ -21,12 +23,14 @@ public class TradeEvent
 }
 
 /// <summary>
-/// The engine end to end: N threads call SendEventBean on one runtime. The EventProcLock is
-/// swapped through the reader-writer lock manager's category factory ("EventProcLock"), with no
-/// product change: "default" (SlimReaderWriterLock, as shipped), "void" (no lock: the upper bound
-/// a lock-free read side could reach) and "striped" (the harness prototype). "void-all" and
-/// "striped-all" also swap the filter service's coarse lock, the other runtime-wide
-/// reader-writer lock every send takes for read, and "striped-filter" swaps only that one.
+/// The engine end to end: N threads send events to one runtime. Every send takes two runtime-wide
+/// reader-writer locks for read, the EventProcLock and the filter service's coarse lock. The variants
+/// choose them through the reader-writer lock manager's category factories:
+/// "default" registers nothing, so it measures the locks as shipped; "previous" registers
+/// SlimReaderWriterLock for both; "previous-event" and "previous-filter" register it for one of them;
+/// "void-all" (both) and "void" (the EventProcLock only) take no lock, the upper bound a lock-free
+/// read side could reach. "previous" is the baseline of the vs_baseline column and runs first.
+/// Each row names the type of both locks.
 /// <list type="bullet">
 /// <item>--mode disjoint: one stateless filter statement per thread, each thread sends its own
 /// symbol, so no statement lock is shared: what remains shared is the EventProcLock and the
@@ -39,15 +43,23 @@ public class TradeEvent
 /// cache; in mapped-object it is a Dictionary&lt;string, object&gt;, which needs no lookup.</item>
 /// <item>--mode named-window: each thread inserts into its own named window, which has one
 /// consuming statement, so every send also runs the named-window dispatch.</item>
+/// <item>--mode pattern: each thread has its own event types and its own statement
+/// every a=A -&gt; b=B(Key = a.Key), and sends A, B pairs, so each event changes the filters and
+/// no statement lock is shared.</item>
+/// <item>--mode pattern-mixed: one thread does as in pattern, the others as in disjoint.</item>
 /// <item>--churn-ms N: a background thread deploys and undeploys a statement every N ms
 /// (write side of the EventProcLock).</item>
 /// </list>
 /// </summary>
 public static class EngineScenario
 {
-    public const string AllVariants = "void-all,void,default,striped,striped-filter,striped-all";
+    public const string AllVariants = "previous,default,previous-event,previous-filter,void-all,void";
 
-    /// <summary>The filter service's coarse lock (the READMOSTLY default), also taken for read on every send.</summary>
+    private const string BaselineVariant = "previous";
+
+    private const string EventProcLockCategory = "EventProcLock";
+
+    /// <summary>The filter service's coarse lock (the READMOSTLY profile), also taken for read on every send.</summary>
     private const string FilterLockCategory = "com.espertech.esper.runtime.internal.filtersvcimpl.FilterServiceLockCoarse";
 
     public static void Run(Options options)
@@ -55,10 +67,11 @@ public static class EngineScenario
         var mode = options.Get("mode", "disjoint");
         var churnMs = options.GetInt("churn-ms", 0);
         Report.Header($"engine: mode={mode}, churn every {churnMs} ms (0 = none)", options);
-        foreach (var variant in options.Variants(AllVariants)) {
+        // the baseline goes first, so that every other row can be compared with it
+        foreach (var variant in options.Variants(AllVariants).OrderBy(v => v == BaselineVariant ? 0 : 1)) {
             foreach (var threads in options.Threads) {
                 var r = RunOne(variant, mode, threads, churnMs, options.Seconds);
-                Report.Row(r, "void-all");
+                Report.Row(r, BaselineVariant);
             }
         }
     }
@@ -66,23 +79,33 @@ public static class EngineScenario
     private static RunResult RunOne(string variant, string mode, int threads, int churnMs, double seconds)
     {
         var config = new Configuration();
+        // compile on the calling thread: the compiler's thread pool gives each of its threads 10 s,
+        // which the many statements of the pattern modes can exceed
+        config.Compiler.ByteCode.ThreadPoolCompilerNumThreads = 0;
         config.Common.AddEventType(typeof(TradeEvent));
+        // in the pattern modes, the threads below this index change the filters with their events
+        var patternThreads = mode == "pattern" ? threads : mode == "pattern-mixed" ? 1 : 0;
+        for (var t = 0; t < patternThreads; t++) {
+            config.Common.AddEventType($"A{t}", new Dictionary<string, object> { { "Key", typeof(int) } });
+            config.Common.AddEventType($"B{t}", new Dictionary<string, object> { { "Key", typeof(int) } });
+        }
+
         config.Common.AddEventType("MapEvent", new Dictionary<string, object> {
             { "Symbol", typeof(string) }, { "Props", typeof(IDictionary<string, object>) }
         });
         var rwManager = (DefaultReaderWriterLockManager) config.Container.Resolve<IReaderWriterLockManager>();
         switch (variant) {
             case "default": break;
-            case "void": rwManager.RegisterCategoryLock("EventProcLock", _ => new VoidReaderWriterLock()); break;
-            case "striped": rwManager.RegisterCategoryLock("EventProcLock", t => new StripedReaderWriterLock(t)); break;
-            case "striped-filter": rwManager.RegisterCategoryLock(FilterLockCategory, t => new StripedReaderWriterLock(t)); break;
-            case "void-all":
-                rwManager.RegisterCategoryLock("EventProcLock", _ => new VoidReaderWriterLock());
-                rwManager.RegisterCategoryLock(FilterLockCategory, _ => new VoidReaderWriterLock());
+            case "previous":
+                rwManager.RegisterCategoryLock(EventProcLockCategory, t => new SlimReaderWriterLock(t));
+                rwManager.RegisterCategoryLock(FilterLockCategory, t => new SlimReaderWriterLock(t));
                 break;
-            case "striped-all":
-                rwManager.RegisterCategoryLock("EventProcLock", t => new StripedReaderWriterLock(t));
-                rwManager.RegisterCategoryLock(FilterLockCategory, t => new StripedReaderWriterLock(t));
+            case "previous-event": rwManager.RegisterCategoryLock(EventProcLockCategory, t => new SlimReaderWriterLock(t)); break;
+            case "previous-filter": rwManager.RegisterCategoryLock(FilterLockCategory, t => new SlimReaderWriterLock(t)); break;
+            case "void": rwManager.RegisterCategoryLock(EventProcLockCategory, _ => new VoidReaderWriterLock()); break;
+            case "void-all":
+                rwManager.RegisterCategoryLock(EventProcLockCategory, _ => new VoidReaderWriterLock());
+                rwManager.RegisterCategoryLock(FilterLockCategory, _ => new VoidReaderWriterLock());
                 break;
             default: throw new ArgumentException("unknown variant " + variant);
         }
@@ -107,6 +130,13 @@ public static class EngineScenario
                     epl.Append($"create window W{t}#lastevent as TradeEvent;\n");
                     epl.Append($"insert into W{t} select * from TradeEvent(Symbol='S{t}');\n");
                     epl.Append($"@name('s{t}') select Symbol, Price from W{t};\n");
+                }
+            }
+            else if (patternThreads > 0) {
+                for (var t = 0; t < threads; t++) {
+                    epl.Append(t < patternThreads
+                        ? $"@name('s{t}') select a.Key as k from pattern [every a=A{t} -> b=B{t}(Key = a.Key)];\n"
+                        : $"@name('s{t}') select Symbol, Price from TradeEvent(Symbol='S{t}');\n");
                 }
             }
             else if (mode == "shared") {
@@ -143,10 +173,29 @@ public static class EngineScenario
                     .ToArray())
                 .ToArray();
 
+            // each pattern thread alternates A and B of one key, so every pair completes its pattern
+            var pairsPerThread = Enumerable.Range(0, patternThreads)
+                .Select(_ => Enumerable.Range(0, 1024)
+                    .Select(i => (IDictionary<string, object>) new Dictionary<string, object> { { "Key", i / 2 } })
+                    .ToArray())
+                .ToArray();
+            var aNames = Enumerable.Range(0, patternThreads).Select(t => $"A{t}").ToArray();
+            var bNames = Enumerable.Range(0, patternThreads).Select(t => $"B{t}").ToArray();
+
             var service = runtime.EventService;
-            Action<int, int> send = mapped
+            Action<int, int> sendPlain = mapped
                 ? (t, i) => service.SendEventMap(mapsPerThread[t][i & 1023], "MapEvent")
                 : (t, i) => service.SendEventBean(eventsPerThread[t][i & 1023], "TradeEvent");
+            Action<int, int> send = patternThreads == 0
+                ? sendPlain
+                : (t, i) => {
+                    if (t < patternThreads) {
+                        service.SendEventMap(pairsPerThread[t][i & 1023], (i & 1) == 0 ? aNames[t] : bNames[t]);
+                    }
+                    else {
+                        sendPlain(t, i);
+                    }
+                };
             // Warm up the send path on this thread.
             for (var i = 0; i < 2000; i++) send(0, i);
 
@@ -177,11 +226,20 @@ public static class EngineScenario
 
             Volatile.Write(ref churnStop, true);
             churnThread?.Join();
-            result.Extra = $"lock={runtime.RuntimeInstanceWideLock.GetType().Name};delivered={Interlocked.Read(ref delivered)};churns={churns};wait_fraction=not measured";
+            result.Extra = $"lock={runtime.RuntimeInstanceWideLock.GetType().Name};filter_lock={FilterLockOf(runtime).GetType().Name};delivered={Interlocked.Read(ref delivered)};churns={churns};wait_fraction=not measured";
             return result;
         }
         finally {
             runtime.Destroy();
         }
+    }
+
+    /// <summary>The filter service's lock is not public, so it is read through reflection.</summary>
+    private static IReaderWriterLock FilterLockOf(EPRuntime runtime)
+    {
+        var filterService = ((EPRuntimeImpl) runtime).ServicesContext.FilterService;
+        var field = filterService.GetType().GetField("_lock", BindingFlags.Instance | BindingFlags.NonPublic)
+                    ?? throw new InvalidOperationException("no lock field on " + filterService.GetType().Name);
+        return (IReaderWriterLock) field.GetValue(filterService)!;
     }
 }

@@ -1,7 +1,9 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
+using com.espertech.esper.common.client.configuration;
 using com.espertech.esper.compat.threading.locks;
+using com.espertech.esper.container;
 
 namespace NEsper.Benchmarks.Contention;
 
@@ -13,7 +15,7 @@ namespace NEsper.Benchmarks.Contention;
 /// </summary>
 public static class ReadLockScenario
 {
-    public const string AllVariants = "none,SlimReaderWriterLock,RWLockSlim.NoRecursion,Striped";
+    public const string AllVariants = "none,SlimReaderWriterLock,RWLockSlim.NoRecursion,default";
 
     public static void Run(Options options)
     {
@@ -35,9 +37,10 @@ public static class ReadLockScenario
 
     private static IReaderWriterLock? Make(string variant) => variant switch {
         "none" => null,
-        "SlimReaderWriterLock" => new SlimReaderWriterLock(60000), // the engine's EventProcLock default
+        "SlimReaderWriterLock" => new SlimReaderWriterLock(60000), // the engine's previous EventProcLock
         "RWLockSlim.NoRecursion" => new NoRecursionLock(),
-        "Striped" => new StripedReaderWriterLock(),
+        // the engine's EventProcLock as shipped
+        "default" => new Configuration().Container.Resolve<IReaderWriterLockManager>().CreateLock("EventProcLock"),
         _ => throw new ArgumentException("unknown variant " + variant)
     };
 
@@ -140,4 +143,22 @@ public sealed class PeriodicWriter : IDisposable
     {
         if (!_stop) Stop();
     }
+}
+
+/// <summary>LockScope's constructor is internal to NEsper.Compat; build one through reflection once.</summary>
+internal static class LockScopeFactory
+{
+    private static readonly Func<ILockable, LockScope> Make = Build();
+
+    private static Func<ILockable, LockScope> Build()
+    {
+        var ctor = typeof(LockScope).GetConstructor(
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+            null, new[] { typeof(ILockable) }, null)!;
+        var p = System.Linq.Expressions.Expression.Parameter(typeof(ILockable));
+        return System.Linq.Expressions.Expression.Lambda<Func<ILockable, LockScope>>(
+            System.Linq.Expressions.Expression.New(ctor, p), p).Compile();
+    }
+
+    public static LockScope For(ILockable lockable) => Make(lockable);
 }
