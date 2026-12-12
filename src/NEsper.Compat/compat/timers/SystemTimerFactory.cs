@@ -47,7 +47,7 @@ namespace com.espertech.esper.compat.timers
                 slimLock = new SlimLock();
                 timerCallback = callback;
                 interval = intervalInMillis * 1000;
-                nextTime = PerformanceObserver.MicroTime + offsetInMillis;
+                nextTime = PerformanceObserver.MicroTime + offsetInMillis * 1000;
             }
 
             /// <summary>

@@ -137,8 +137,9 @@ namespace com.espertech.esper.runtime.@internal.timer
 
             _timerTask = new EPLTimerTask(_timerCallback);
             _timerTaskCancelled = false;
+            // Start without delay, as Java Esper does: the first tick comes at once
             _timer = _timerFactory.CreateTimer(
-                OnTimerElapsed, MsecTimerResolution, MsecTimerResolution);
+                OnTimerElapsed, 0, MsecTimerResolution);
         }
 
         /// <summary>
