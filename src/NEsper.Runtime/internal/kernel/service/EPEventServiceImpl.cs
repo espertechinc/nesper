@@ -617,8 +617,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				}
 
 				if (handle.StatementHandle.MetricsHandle.IsEnabled) {
-					var performanceMetrics = PerformanceMetricsHelper.Call(
-						() => ProcessStatementFilterSingle(handle, handleCallback, theEvent, version, 0));
+					var performanceMetrics = ProcessStatementFilterSingleWithMetrics(handle, handleCallback, theEvent, version);
 					_services.MetricReportingService.AccountTime(handle.StatementHandle.MetricsHandle, performanceMetrics, 1);
 				}
 				else {
@@ -646,9 +645,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 						size = ((ICollection<object>) callbackList).Count;
 					}
 
-					var metrics = PerformanceMetricsHelper.Call(
-						() => ProcessStatementFilterMultiple(handle, callbackList, theEvent, version, 0), size);
-
+					var metrics = ProcessStatementFilterMultipleWithMetrics(handle, callbackList, theEvent, version, size);
 					_services.MetricReportingService.AccountTime(handle.StatementHandle.MetricsHandle, metrics, size);
 				}
 				else {
@@ -666,6 +663,30 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			}
 
 			stmtCallbacks.Clear();
+		}
+
+		// The lambda is here, and not in ProcessMatches, because its closure would be allocated there for every
+		// event, also when metrics are off.
+		private PerformanceMetrics ProcessStatementFilterSingleWithMetrics(
+			EPStatementAgentInstanceHandle handle,
+			EPStatementHandleCallbackFilter handleCallback,
+			EventBean theEvent,
+			long version)
+		{
+			return PerformanceMetricsHelper.Call(
+				() => ProcessStatementFilterSingle(handle, handleCallback, theEvent, version, 0));
+		}
+
+		// Separate from ProcessMatches for the same reason.
+		private PerformanceMetrics ProcessStatementFilterMultipleWithMetrics(
+			EPStatementAgentInstanceHandle handle,
+			object callbackList,
+			EventBean theEvent,
+			long version,
+			int size)
+		{
+			return PerformanceMetricsHelper.Call(
+				() => ProcessStatementFilterMultiple(handle, callbackList, theEvent, version, 0), size);
 		}
 
 		/// <summary>
