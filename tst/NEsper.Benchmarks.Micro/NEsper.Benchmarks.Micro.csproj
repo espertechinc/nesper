@@ -16,6 +16,16 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\NEsper.Compat\NEsper.Compat.csproj" />
         <ProjectReference Include="..\..\src\NEsper.Common\NEsper.Common.csproj" />
+        <ProjectReference Include="..\..\src\NEsper.Compiler\NEsper.Compiler.csproj" />
         <ProjectReference Include="..\..\src\NEsper.Runtime\NEsper.Runtime.csproj" />
+    </ItemGroup>
+    <!-- copied to the output only: loaded by path at run time, never referenced at compile time -->
+    <ItemGroup>
+        <ProjectReference Include="..\NEsper.Support.LateAssemblyOne\NEsper.Support.LateAssemblyOne.csproj"
+                          ReferenceOutputAssembly="false" OutputItemType="None" CopyToOutputDirectory="PreserveNewest" />
+        <ProjectReference Include="..\NEsper.Support.LateAssemblyTwo\NEsper.Support.LateAssemblyTwo.csproj"
+                          ReferenceOutputAssembly="false" OutputItemType="None" CopyToOutputDirectory="PreserveNewest" />
+        <ProjectReference Include="..\NEsper.Support.LateAssemblyThree\NEsper.Support.LateAssemblyThree.csproj"
+                          ReferenceOutputAssembly="false" OutputItemType="None" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 </Project>

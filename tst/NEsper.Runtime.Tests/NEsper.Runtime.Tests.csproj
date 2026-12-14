@@ -27,6 +27,16 @@
         <ProjectReference Include="..\NEsper.Regression\NEsper.Regression.csproj" />
     </ItemGroup>
 
+    <!-- copied to the output only: loaded by path at run time, never referenced at compile time -->
+    <ItemGroup>
+        <ProjectReference Include="..\NEsper.Support.LateAssemblyOne\NEsper.Support.LateAssemblyOne.csproj"
+                          ReferenceOutputAssembly="false" OutputItemType="None" CopyToOutputDirectory="PreserveNewest" />
+        <ProjectReference Include="..\NEsper.Support.LateAssemblyTwo\NEsper.Support.LateAssemblyTwo.csproj"
+                          ReferenceOutputAssembly="false" OutputItemType="None" CopyToOutputDirectory="PreserveNewest" />
+        <ProjectReference Include="..\NEsper.Support.LateAssemblyThree\NEsper.Support.LateAssemblyThree.csproj"
+                          ReferenceOutputAssembly="false" OutputItemType="None" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <ItemGroup Condition="'$(NetFramework)'=='true'">
         <Compile Remove="RunInApplicationDomainAttribute.cs" />
     </ItemGroup>
