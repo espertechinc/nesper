@@ -13,16 +13,17 @@ namespace com.espertech.esper.compat.threading.threadlocal
 {
     /// <summary>
     /// IThreadLocal implementation that uses the native support
-    /// in the CLR (i.e. the LocalDataStoreSlot).
+    /// in the CLR (i.e. <see cref="ThreadLocal{T}"/>).
     /// </summary>
     /// <typeparam name="T"></typeparam>
     public class SystemThreadLocal<T> : IThreadLocal<T>
         where T : class
     {
         /// <summary>
-        /// Local data storage slot
+        /// Holds the value of each thread. It is not given the factory: <see cref="Value"/> must stay null until a
+        /// thread creates or sets its value, and a factory that returns null is asked again each time.
         /// </summary>
-        private readonly LocalDataStoreSlot _dataStoreSlot;
+        private readonly ThreadLocal<T> _threadLocal;
 
         /// <summary>
         /// Factory delegate for construction of data on miss.
@@ -36,8 +37,8 @@ namespace com.espertech.esper.compat.threading.threadlocal
         /// <value>The value.</value>
         public T Value
         {
-            get => (T) Thread.GetData(_dataStoreSlot);
-            set => Thread.SetData(_dataStoreSlot, value);
+            get => _threadLocal.Value;
+            set => _threadLocal.Value = value;
         }
 
         /// <summary>
@@ -48,11 +49,11 @@ namespace com.espertech.esper.compat.threading.threadlocal
         {
             T value;
 
-            value = (T)Thread.GetData(_dataStoreSlot);
+            value = _threadLocal.Value;
             if ( value == null )
             {
                 value = _dataFactory();
-                Thread.SetData( _dataStoreSlot, value );
+                _threadLocal.Value = value;
             }
 
             return value;
@@ -63,11 +64,11 @@ namespace com.espertech.esper.compat.threading.threadlocal
         /// </summary>
         public void Remove()
         {
-            Thread.SetData(_dataStoreSlot, null);
+            _threadLocal.Value = null;
         }
 
         /// <summary>
-        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
+        /// Does nothing: a value may still be read after the owner of this instance was destroyed.
         /// </summary>
         public void Dispose()
         {
@@ -79,7 +80,7 @@ namespace com.espertech.esper.compat.threading.threadlocal
         /// <param name="factory">The factory used to create values when not found.</param>
         public SystemThreadLocal(Func<T> factory)
         {
-            _dataStoreSlot = Thread.AllocateDataSlot();
+            _threadLocal = new ThreadLocal<T>();
             _dataFactory = factory;
         }
     }
