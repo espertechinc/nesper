@@ -317,7 +317,7 @@ namespace com.espertech.esper.runtime.@internal.namedwindow
                     exceptionHandlingService.RuntimeURI, deltaPerConsumer, handle, schedulingService.Time);
             }
 
-            handle.StatementAgentInstanceLock.AcquireWriteLock();
+            handle.StatementAgentInstanceLock.EnterWriteLock();
             try {
                 if (handle.HasVariables) {
                     variableService.SetLocalVersion();
@@ -370,7 +370,7 @@ namespace com.espertech.esper.runtime.@internal.namedwindow
                     exceptionHandlingService.RuntimeURI, value.Count, newData, oldData, handle, schedulingService.Time);
             }
 
-            handle.StatementAgentInstanceLock.AcquireWriteLock();
+            handle.StatementAgentInstanceLock.EnterWriteLock();
             try {
                 if (handle.HasVariables) {
                     variableService.SetLocalVersion();

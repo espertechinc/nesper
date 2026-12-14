@@ -125,6 +125,23 @@ namespace com.espertech.esper.common.@internal.context.util
             );
         }
 
+        /// <summary>
+        ///     Acquires the write lock without allocating a disposable; pair it with one
+        ///     <see cref="ReleaseWriteLock" />.
+        /// </summary>
+        public void EnterWriteLock()
+        {
+            if (ThreadLogUtil.ENABLED_TRACE) {
+                ThreadLogUtil.TraceLock(ACQUIRE_TEXT + " write ", _lock);
+            }
+
+            _lock.EnterWriteLock();
+
+            if (ThreadLogUtil.ENABLED_TRACE) {
+                ThreadLogUtil.TraceLock(ACQUIRED_TEXT + " write ", _lock);
+            }
+        }
+
         public void ReleaseWriteLock()
         {
             if (ThreadLogUtil.ENABLED_TRACE) {

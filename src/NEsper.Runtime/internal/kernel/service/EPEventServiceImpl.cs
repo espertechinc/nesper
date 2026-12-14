@@ -708,7 +708,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				InstrumentationHelper.Get().QEventCP(theEvent, handle, _services.SchedulingService.Time);
 			}
 
-			handle.StatementAgentInstanceLock.AcquireWriteLock();
+			handle.StatementAgentInstanceLock.EnterWriteLock();
 			try {
 				if (handle.HasVariables) {
 					_services.VariableManagementService.SetLocalVersion();
@@ -772,7 +772,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				InstrumentationHelper.Get().QEventCP(theEvent, handle, _services.SchedulingService.Time);
 			}
 
-			handle.StatementAgentInstanceLock.AcquireWriteLock();
+			handle.StatementAgentInstanceLock.EnterWriteLock();
 			try {
 				if (handle.HasVariables) {
 					_services.VariableManagementService.SetLocalVersion();

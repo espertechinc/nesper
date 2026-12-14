@@ -39,6 +39,14 @@ namespace com.espertech.esper.compat.threading.locks
         IDisposable AcquireWriteLock(TimeSpan lockWaitDuration);
 
         /// <summary>
+        /// Acquires the write lock as <see cref="AcquireWriteLock()"/> does, for a caller that releases it with
+        /// <see cref="ReleaseWriteLock"/> and has no use for a disposable. Every enter needs exactly one
+        /// <see cref="ReleaseWriteLock"/>. A lock on the path of every event implements this without
+        /// allocating the disposable.
+        /// </summary>
+        void EnterWriteLock() => AcquireWriteLock();
+
+        /// <summary>
         /// Releases the write lock, canceling the lock semantics managed by any current holder.
         /// </summary>
         void ReleaseWriteLock();
