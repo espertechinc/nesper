@@ -588,8 +588,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				}
 
 				if (handle.StatementHandle.MetricsHandle.IsEnabled) {
-					var metrics = PerformanceMetricsHelper.Call(
-						() => ProcessStatementFilterSingle(handle, handleCallback, theEvent, version, 0));
+					var metrics = ProcessStatementFilterSingleWithMetrics(handle, handleCallback, theEvent, version);
 					specificServices.MetricReportingService.AccountTime(handle.StatementHandle.MetricsHandle, metrics, 1);
 				}
 				else {
@@ -613,8 +612,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				var callbackList = entry.Value;
 
 				if (handle.StatementHandle.MetricsHandle.IsEnabled) {
-					var metrics = PerformanceMetricsHelper.Call(
-						() => ProcessStatementFilterMultiple(handle, callbackList, theEvent, version, 0));
+					var metrics = ProcessStatementFilterMultipleWithMetrics(handle, callbackList, theEvent, version);
 
 					var size = 1;
 					if (callbackList is ICollection<FilterHandleCallback>) {
@@ -641,6 +639,29 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 			stmtCallbacks.Clear();
 		}
 
+		// The lambda is here, and not in ProcessMatches, because its closure would be allocated there for every
+		// event, also when metrics are off.
+		private PerformanceMetrics ProcessStatementFilterSingleWithMetrics(
+			EPStatementAgentInstanceHandle handle,
+			EPStatementHandleCallbackFilter handleCallback,
+			EventBean theEvent,
+			long version)
+		{
+			return PerformanceMetricsHelper.Call(
+				() => ProcessStatementFilterSingle(handle, handleCallback, theEvent, version, 0));
+		}
+
+		// Separate from ProcessMatches for the same reason.
+		private PerformanceMetrics ProcessStatementFilterMultipleWithMetrics(
+			EPStatementAgentInstanceHandle handle,
+			object callbackList,
+			EventBean theEvent,
+			long version)
+		{
+			return PerformanceMetricsHelper.Call(
+				() => ProcessStatementFilterMultiple(handle, callbackList, theEvent, version, 0));
+		}
+
 		/// <summary>
 		/// Processing multiple filter matches for a statement.
 		/// </summary>
@@ -660,7 +681,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				InstrumentationHelper.Get().QEventCP(theEvent, handle, specificServices.SchedulingService.Time);
 			}
 
-			handle.StatementAgentInstanceLock.AcquireWriteLock();
+			handle.StatementAgentInstanceLock.EnterWriteLock();
 			try {
 				if (handle.HasVariables) {
 					_runtimeServices.VariableManagementService.SetLocalVersion();
@@ -724,7 +745,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				InstrumentationHelper.Get().QEventCP(theEvent, handle, specificServices.SchedulingService.Time);
 			}
 
-			handle.StatementAgentInstanceLock.AcquireWriteLock();
+			handle.StatementAgentInstanceLock.EnterWriteLock();
 			try {
 				if (handle.HasVariables) {
 					_runtimeServices.VariableManagementService.SetLocalVersion();

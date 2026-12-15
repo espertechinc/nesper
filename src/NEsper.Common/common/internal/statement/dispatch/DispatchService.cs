@@ -49,7 +49,9 @@ namespace com.espertech.esper.common.@internal.statement.dispatch
         private static void DispatchFromQueue(Deque<Dispatchable> dispatchQueue)
         {
             if (dispatchQueue != null) {
-                using (new Tracer(Log, "DispatchFromQueue")) {
+                // Runs for every event sent: the lines are constants, so that they cost nothing when Info is off.
+                Log.Info("DispatchFromQueue - starting");
+                try {
                     while (true) {
                         var next = dispatchQueue.Poll();
                         if (next == null) {
@@ -58,6 +60,9 @@ namespace com.espertech.esper.common.@internal.statement.dispatch
 
                         next.Execute();
                     }
+                }
+                finally {
+                    Log.Info("DispatchFromQueue - ending");
                 }
             }
         }

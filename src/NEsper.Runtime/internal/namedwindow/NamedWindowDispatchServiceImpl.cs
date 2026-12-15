@@ -130,8 +130,7 @@ namespace com.espertech.esper.runtime.@internal.namedwindow
                         foreach (var entry in latch.DispatchTo) {
                             var handle = entry.Key;
                             if (handle.StatementHandle.MetricsHandle.IsEnabled) {
-                                var performanceMetric = PerformanceMetricsHelper.Call(
-                                    () => ProcessHandle(handle, entry.Value, newData, oldData), 1);
+                                var performanceMetric = ProcessHandleWithMetrics(handle, entry.Value, newData, oldData);
                                 metricReportingService.AccountTime(
                                     handle.StatementHandle.MetricsHandle,
                                     performanceMetric, performanceMetric.NumInput);
@@ -318,7 +317,7 @@ namespace com.espertech.esper.runtime.@internal.namedwindow
                     exceptionHandlingService.RuntimeURI, deltaPerConsumer, handle, schedulingService.Time);
             }
 
-            handle.StatementAgentInstanceLock.AcquireWriteLock();
+            handle.StatementAgentInstanceLock.EnterWriteLock();
             try {
                 if (handle.HasVariables) {
                     variableService.SetLocalVersion();
@@ -348,6 +347,18 @@ namespace com.espertech.esper.runtime.@internal.namedwindow
             }
         }
 
+        // The lambda is here, and not in ProcessDispatches, because its closure would be allocated there for every
+        // dispatch, also when metrics are off.
+        private PerformanceMetrics ProcessHandleWithMetrics(
+            EPStatementAgentInstanceHandle handle,
+            IList<NamedWindowConsumerView> value,
+            EventBean[] newData,
+            EventBean[] oldData)
+        {
+            return PerformanceMetricsHelper.Call(
+                () => ProcessHandle(handle, value, newData, oldData), 1);
+        }
+
         private void ProcessHandle(
             EPStatementAgentInstanceHandle handle,
             IList<NamedWindowConsumerView> value,
@@ -359,7 +370,7 @@ namespace com.espertech.esper.runtime.@internal.namedwindow
                     exceptionHandlingService.RuntimeURI, value.Count, newData, oldData, handle, schedulingService.Time);
             }
 
-            handle.StatementAgentInstanceLock.AcquireWriteLock();
+            handle.StatementAgentInstanceLock.EnterWriteLock();
             try {
                 if (handle.HasVariables) {
                     variableService.SetLocalVersion();

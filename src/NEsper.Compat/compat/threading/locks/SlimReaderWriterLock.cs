@@ -85,6 +85,14 @@ namespace com.espertech.esper.compat.threading.locks
         }
 
         /// <summary>
+        /// Acquires the write lock without allocating a disposable; pair it with one <see cref="ReleaseWriteLock"/>.
+        /// </summary>
+        public void EnterWriteLock()
+        {
+            AcquireWriterLock(_lockTimeout);
+        }
+
+        /// <summary>
         /// Releases the write lock, canceling the lock semantics managed by any current holder.
         /// </summary>
         public void ReleaseWriteLock()

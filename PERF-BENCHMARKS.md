@@ -130,6 +130,7 @@ Publish externally only from Server GC runs — production CEP deployments run S
 | `Pattern/SequencePatternBenchmark.cs` | Sequence pattern matching | EventCount |
 | `Deploy/DeployUndeployBenchmark.cs` | Deploy + 100 events + undeploy cycle | — |
 | `Threading/ContendedSendBenchmark.cs` | N threads sending concurrently into shared statements — statement-lock and filter-lock contention | ThreadCount (1/2/4/8) × StatementCount (1/10) |
+| `Threading/SendPathThroughput.cs` | Send throughput of one shared `avg(Price)` statement over `TradeEvent#length(100)`, and of one stateless statement per sender. Not a BenchmarkDotNet benchmark: see [Comparing send throughput between two builds](#comparing-send-throughput-between-two-builds) | Senders: 1, 8 |
 | `Time/ExternalTimeBenchmark.cs` | External-time mode: `AdvanceTime` interleaved per event over a time window (scheduler `Evaluate` per advance) | EventCount: 1k, 10k |
 | `Events/EventRepresentationBenchmark.cs` | Bean vs Map vs JSON event send through an identical statement (per-representation getter/sender paths) | EventCount: 10k |
 
@@ -150,6 +151,17 @@ dotnet run --project tst\NEsper.Benchmarks.EndToEnd\NEsper.Benchmarks.EndToEnd.c
 # List all available benchmark methods
 dotnet run --project tst\NEsper.Benchmarks.EndToEnd\NEsper.Benchmarks.EndToEnd.csproj -c Release -- --list flat
 ```
+
+### Comparing send throughput between two builds
+
+`Threading/SendPathThroughput.cs` prints events per second for four points: a windowed statement that all senders share and a stateless statement for each sender, each with 1 and with 8 senders. Each point runs for 2 s after 2 s of warm-up. Build it in Release from each of the two checkouts, then run the two builds in turn:
+
+```powershell
+dotnet build tst\NEsper.Benchmarks.EndToEnd\NEsper.Benchmarks.EndToEnd.csproj -c Release -f net9.0
+dotnet run --project tst\NEsper.Benchmarks.EndToEnd\NEsper.Benchmarks.EndToEnd.csproj -c Release -f net9.0 --no-build -- sendpath
+```
+
+Single runs vary a lot, most of all with 8 senders. Alternate at least 9 runs of each build and compare the medians.
 
 ### Useful BenchmarkDotNet flags
 
