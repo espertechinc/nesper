@@ -57,5 +57,12 @@ namespace com.espertech.esper.epl.db.drivers
         /// </summary>
         /// <value>The param prefix.</value>
         protected override string ParamPrefix => "@";
+
+        /// <summary>
+        /// Gets the validation query: a cheap statement that returns one row whose first
+        /// column is 1, used to check that a connection is alive.
+        /// </summary>
+        /// <value>The validation query text.</value>
+        public override string ValidationQuery => "select 1";
     }
 }
