@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Xml;
@@ -144,8 +145,10 @@ namespace com.espertech.esper.compat.collections
             return !IsGenericDictionary(t);
         }
 
-        private static readonly IDictionary<Type, bool> StringDictionaryResultCache = 
-            new Dictionary<Type, bool>();
+        // Read and written by any number of threads. Two threads may work out the answer for the same
+        // type, which is harmless because the answer depends only on the type.
+        private static readonly ConcurrentDictionary<Type, bool> StringDictionaryResultCache =
+            new ConcurrentDictionary<Type, bool>();
 
         public static bool IsGenericStringDictionary(this Type t)
         {

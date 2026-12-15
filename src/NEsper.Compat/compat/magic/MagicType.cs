@@ -13,7 +13,6 @@ using System.Linq.Expressions;
 using System.Reflection;
 
 using com.espertech.esper.compat.collections;
-using com.espertech.esper.compat.threading.locks;
 using com.espertech.esper.compat.util;
 
 namespace com.espertech.esper.compat.magic
@@ -708,10 +707,8 @@ namespace com.espertech.esper.compat.magic
             return genericTypeCaster(value);
         }
 
-        private static readonly ILockable TypeCacheLock = new MonitorSlimLock(60000);
-
-        private static readonly Dictionary<Type, MagicType> TypeCacheTable =
-            new Dictionary<Type, MagicType>();
+        private static readonly BuildOnceCache<Type, MagicType> TypeCache =
+            new BuildOnceCache<Type, MagicType>(t => new MagicType(t));
 
         public static MagicType GetCachedType<T>()
         {
@@ -720,40 +717,29 @@ namespace com.espertech.esper.compat.magic
 
         public static MagicType GetCachedType(Type t)
         {
-            using (TypeCacheLock.Acquire()) {
-                MagicType magicType;
-                if (!TypeCacheTable.TryGetValue(t, out magicType)) {
-                    TypeCacheTable[t] = magicType = new MagicType(t);
-                }
-
-                return magicType;
-            }
+            return TypeCache.Get(t);
         }
 
-        private static readonly ILockable AccessorCacheLock = new MonitorSlimLock(60000);
-
-        private static readonly Dictionary<MethodInfo, Func<object, object>> AccessorCacheTable =
-            new Dictionary<MethodInfo, Func<object, object>>();
+        private static readonly BuildOnceCache<MethodInfo, Func<object, object>> AccessorCache =
+            new BuildOnceCache<MethodInfo, Func<object, object>>(NewLambdaAccessor);
 
         public static Func<object, object> GetLambdaAccessor(MethodInfo methodInfo)
         {
-            using (AccessorCacheLock.Acquire()) {
-                Func<object, object> lambdaAccessor;
-                if (!AccessorCacheTable.TryGetValue(methodInfo, out lambdaAccessor)) {
-                    var eParam = Expression.Parameter(typeof(object), "arg");
-                    var eCast1 = methodInfo.DeclaringType.IsValueType
-                        ? Expression.Unbox(eParam, methodInfo.DeclaringType)
-                        : Expression.Convert(eParam, methodInfo.DeclaringType);
-                    var eMethod = Expression.Call(methodInfo.IsStatic ? null : eCast1, methodInfo);
-                    var eCast2 = methodInfo.ReturnType.IsValueType
-                        ? (Expression) Expression.Convert(eMethod, typeof(object))
-                        : eMethod;
-                    var eLambda = Expression.Lambda<Func<object, object>>(eCast2, eParam);
-                    AccessorCacheTable[methodInfo] = lambdaAccessor = eLambda.Compile();
-                }
+            return AccessorCache.Get(methodInfo);
+        }
 
-                return lambdaAccessor;
-            }
+        private static Func<object, object> NewLambdaAccessor(MethodInfo methodInfo)
+        {
+            var eParam = Expression.Parameter(typeof(object), "arg");
+            var eCast1 = methodInfo.DeclaringType.IsValueType
+                ? Expression.Unbox(eParam, methodInfo.DeclaringType)
+                : Expression.Convert(eParam, methodInfo.DeclaringType);
+            var eMethod = Expression.Call(methodInfo.IsStatic ? null : eCast1, methodInfo);
+            var eCast2 = methodInfo.ReturnType.IsValueType
+                ? (Expression) Expression.Convert(eMethod, typeof(object))
+                : eMethod;
+            var eLambda = Expression.Lambda<Func<object, object>>(eCast2, eParam);
+            return eLambda.Compile();
         }
     }
 
