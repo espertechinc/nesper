@@ -1,6 +1,6 @@
 # NEsper Performance Benchmarks
 
-NEsper has three performance testing systems, each serving a different purpose.
+NEsper has five performance testing systems, each serving a different purpose.
 
 > **Critical:** BenchmarkDotNet benchmarks **must** run with `-c Release`. Running in Debug causes an immediate startup error.
 
@@ -23,6 +23,9 @@ dotnet run --project tst\NEsper.Benchmarks.Micro\NEsper.Benchmarks.Micro.csproj 
 
 # Profiling harness — attach a profiler to this process
 dotnet run --project examples\NEsper.Benchmark\NEsper.Benchmark.Perforator\NEsper.Benchmark.Perforator.csproj
+
+# Lock contention: the shipped runtime-wide locks against the previous ones
+dotnet run --project tst\NEsper.Benchmarks.Contention\NEsper.Benchmarks.Contention.csproj -c Release -f net9.0 -- engine --variants previous,default
 
 # Distributed simulation: 2 threads × 10,000 events/s
 dotnet run --project examples\NEsper.Benchmark\NEsper.Benchmark.Server\NEsper.Benchmark.Server.csproj -c Release -- -rate 2x10000
@@ -269,6 +272,64 @@ dotnet run --project examples\NEsper.Benchmark\NEsper.Benchmark.Client\NEsper.Be
 | `unbound` | .NET `ThreadPool` — unbounded queue |
 | `bound` | Fixed-size thread pool with bounded queue; drops to caller-side execution when full |
 | `mqueue` | Multiple independent queues, one per thread core |
+
+---
+
+## 5. Lock-Contention Harness (`NEsper.Benchmarks.Contention`)
+
+**Location:** `tst/NEsper.Benchmarks.Contention/`
+
+Measures how throughput scales with the number of threads, and where threads wait for each other. Each measured point runs N threads for a fixed time and prints one tab-separated row: operations per second, scaling against one thread, the ratio against the scenario's baseline variant, and CPU as a percentage of the machine.
+
+### Scenarios
+
+| Scenario | What it measures |
+|---|---|
+| `engine` | N threads that send events to one runtime, end to end |
+| `read-lock` | The read side of a reader-writer lock, alone or with a periodic writer |
+| `exclusive` | NEsper's exclusive locks against a C# `lock` and no lock |
+| `magictype` | The type caches behind property access and casts |
+| `compile` | Compile latency and CPU, with different compiler thread pools |
+| `stacks` | Where the test thread of another command spends its time, from stack samples |
+| `sample` | The processors that another command keeps busy while it runs |
+
+### Comparing the runtime-wide locks
+
+Every event takes two runtime-wide reader-writer locks for read: the event-processing lock and the filter service's lock. Both are a `StripedReaderWriterLock`, unless the application registers another lock with the reader-writer lock manager. The `engine` scenario measures them by variant:
+
+| Variant | Event-processing lock | Filter service lock |
+|---|---|---|
+| `default` | as shipped | as shipped |
+| `previous` (the baseline) | `SlimReaderWriterLock` | `SlimReaderWriterLock` |
+| `previous-event` | `SlimReaderWriterLock` | as shipped |
+| `previous-filter` | as shipped | `SlimReaderWriterLock` |
+| `void-all` | none | none |
+| `void` | none | as shipped |
+
+The `void` variants show how much there is left to gain. They are not safe outside this harness.
+
+`--mode` selects the statements:
+
+| Mode | Statements |
+|---|---|
+| `disjoint` (default) | One stateless statement per thread |
+| `named-window` | One named window per thread |
+| `shared` | One stateful statement for all threads, so its own lock is the limit |
+| `pattern` | One pattern per thread; each event changes the filters, which takes the filter service's lock for write |
+| `pattern-mixed` | One thread as in `pattern`, the others as in `disjoint` |
+| `mapped-typed`, `mapped-object` | As `disjoint`, with map events and a mapped property |
+
+`--churn-ms 10` also deploys and undeploys a statement about every 10 ms.
+
+```powershell
+# Both locks as shipped against the previous lock, at 1, 8 and 32 threads
+dotnet run --project tst\NEsper.Benchmarks.Contention\NEsper.Benchmarks.Contention.csproj -c Release -f net9.0 -- engine --variants previous,default --threads 1,8,32 --seconds 2
+
+# The same while statements are deployed and undeployed
+dotnet run --project tst\NEsper.Benchmarks.Contention\NEsper.Benchmarks.Contention.csproj -c Release -f net9.0 -- engine --variants previous,default --threads 32 --churn-ms 10
+```
+
+The `vs_baseline` column is the ratio against `previous`, and each row names the type of both locks. Runs vary, at high thread counts by up to about 30%, so use a quiet machine and compare the medians of several alternated runs. To measure with fewer processors, limit the process when it starts (`start /affinity`): the number of reader slots and the CPU column both follow the number of processors seen at startup.
 
 ---
 

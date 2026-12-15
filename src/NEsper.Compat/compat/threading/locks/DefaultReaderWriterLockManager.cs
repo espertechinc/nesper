@@ -11,11 +11,19 @@ using System.Collections.Generic;
 
 namespace com.espertech.esper.compat.threading.locks
 {
+    /// <summary>
+    /// Creates reader-writer locks by category. The factory that an application registered for the category, or
+    /// for its closest parent category, comes first; then the built-in factory for exactly that category, if the
+    /// manager has one; then the <see cref="DefaultLockFactory" />.
+    /// </summary>
     public class DefaultReaderWriterLockManager : IReaderWriterLockManager
     {
         private readonly object _categoryFactoryTableLock = new object();
         private readonly IDictionary<string, Func<int, IReaderWriterLock>> _categoryFactoryTable =
             new Dictionary<string, Func<int, IReaderWriterLock>>();
+
+        private Func<int, IReaderWriterLock> _defaultLockFactory;
+        private IDictionary<string, Func<int, IReaderWriterLock>> _builtInFactoryTable;
 
         /// <summary>
         /// Engine that captures telemetry data.
@@ -31,10 +39,17 @@ namespace com.espertech.esper.compat.threading.locks
         public bool IsTelemetryEnabled { get; set; }
 
         /// <summary>
-        /// Gets or sets the default lock factory.
+        /// Gets or sets the default lock factory. Setting it also drops the manager's built-in factories, so that
+        /// the new default applies to every category for which nothing is registered.
         /// </summary>
         /// <value>The default lock factory.</value>
-        public Func<int, IReaderWriterLock> DefaultLockFactory { get; set; }
+        public Func<int, IReaderWriterLock> DefaultLockFactory {
+            get => _defaultLockFactory;
+            set {
+                _defaultLockFactory = value;
+                _builtInFactoryTable = null;
+            }
+        }
 
         /// <summary>
         /// Gets or sets the default lock timeout.
@@ -53,7 +68,23 @@ namespace com.espertech.esper.compat.threading.locks
             DefaultLockFactory = defaultLockFactory;
             IsTelemetryEnabled = false;
         }
-        
+
+        /// <summary>
+        /// Initializes a manager that has built-in factories for some categories.
+        /// </summary>
+        /// <param name="defaultLockFactory">The default lock factory.</param>
+        /// <param name="builtInFactories">
+        /// Factories by exact category; they do not apply to child categories. They rank below every factory that
+        /// is registered for the category or a parent of it, and are dropped when <see cref="DefaultLockFactory" />
+        /// is set.
+        /// </param>
+        public DefaultReaderWriterLockManager(
+            Func<int, IReaderWriterLock> defaultLockFactory,
+            IDictionary<string, Func<int, IReaderWriterLock>> builtInFactories) : this(defaultLockFactory)
+        {
+            _builtInFactoryTable = new Dictionary<string, Func<int, IReaderWriterLock>>(builtInFactories);
+        }
+
         /// <summary>
         /// Registers the category lock.
         /// </summary>
@@ -160,6 +191,12 @@ namespace com.espertech.esper.compat.threading.locks
 
                         category = category.Substring(0, lastIndex).TrimEnd('.');
                     }
+                }
+
+                var builtInFactoryTable = _builtInFactoryTable;
+                if (builtInFactoryTable != null &&
+                    builtInFactoryTable.TryGetValue(trueCategory, out var builtInFactory)) {
+                    return WrapLock(builtInFactory.Invoke(DefaultLockTimeout), trueCategory);
                 }
             }
 
