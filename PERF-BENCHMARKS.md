@@ -71,6 +71,22 @@ dotnet run --project tst\NEsper.Benchmarks.Micro\NEsper.Benchmarks.Micro.csproj 
 
 Results are written to `BenchmarkDotNet.Artifacts/results/` as Markdown, HTML, and CSV.
 
+### Compile reference programs
+
+Two plain programs in the same project, not BenchmarkDotNet benchmarks: they print their result and exit with an error when it is not met.
+
+| File | What it does |
+|---|---|
+| `Compile/CompileReferencesBenchmark.cs` | Compares compile time with the default configuration, which reuses the metadata references of the loaded assemblies, against a resolver that reads every assembly anew. Passes when the default takes at most a third of the time for each kind of module and query. net9.0 only; run it on a quiet machine. |
+| `Compile/CompileReferencesCheck.cs` | Checks that compiles work again once the file of a loaded assembly, which could not be read for a moment, is back. Uses copies in a temporary folder. |
+
+```powershell
+dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Micro -- compile-references
+
+dotnet run -c Release -f net8.0 --project tst/NEsper.Benchmarks.Micro -- compile-references-check
+dotnet run -c Release -f net9.0 --project tst/NEsper.Benchmarks.Micro -- compile-references-check
+```
+
 ---
 
 ## 2. End-to-End Benchmarks (`NEsper.Benchmarks.EndToEnd`)
