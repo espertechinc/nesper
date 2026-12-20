@@ -1,0 +1,242 @@
+///////////////////////////////////////////////////////////////////////////////////////
+// Copyright (C) 2006-2024 Esper Team. All rights reserved.                           /
+// http://esper.codehaus.org                                                          /
+// ---------------------------------------------------------------------------------- /
+// The software in this package is published under the terms of the GPL license       /
+// a copy of which has been included with this distribution in the license.txt file.  /
+///////////////////////////////////////////////////////////////////////////////////////
+
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
+
+using com.espertech.esper.common.client;
+using com.espertech.esper.common.client.configuration;
+using com.espertech.esper.common.client.util;
+using com.espertech.esper.common.@internal.util;
+using com.espertech.esper.common.@internal.util.serde;
+using com.espertech.esper.compat.logging;
+using com.espertech.esper.compiler.client;
+using com.espertech.esper.container;
+
+using Module = com.espertech.esper.common.client.module.Module;
+
+namespace com.espertech.esper.compiler.@internal.cache
+{
+    /// <summary>
+    /// The opt-in compile cache.  A compile with the cache on is served the newest stored compile of the same input
+    /// whose recorded dependencies still bind to the same code; otherwise it compiles as without the cache and stores
+    /// the result.  Nothing here names a Roslyn type, so a compile that is served does not load Roslyn.
+    /// </summary>
+    internal static class CompileCache
+    {
+        private static readonly ILog Log = LogManager.GetLogger(typeof(CompileCache));
+
+        /// <summary>
+        /// Compiles EPL text, through the cache when it is on.
+        /// </summary>
+        public static EPCompiled Compile(
+            string epl,
+            CompilerArguments arguments,
+            Func<EPCompiled> compile)
+        {
+            var directory = Directory(arguments);
+            if (directory == null || Bypass(arguments)) {
+                return compile.Invoke();
+            }
+
+            var memo = IdentityMemoFile.For(directory);
+            return Compile(CompileCacheKey.Of(epl, arguments, memo), directory, memo, arguments, compile);
+        }
+
+        /// <summary>
+        /// Compiles a module object, through the cache when it is on.
+        /// </summary>
+        public static EPCompiled Compile(
+            Module module,
+            CompilerArguments arguments,
+            Func<EPCompiled> compile)
+        {
+            var directory = Directory(arguments);
+            if (directory == null || module == null || module.UserObjectCompileTime != null || Bypass(arguments)) {
+                return compile.Invoke();
+            }
+
+            var memo = IdentityMemoFile.For(directory);
+            return Compile(CompileCacheKey.Of(module, arguments, memo), directory, memo, arguments, compile);
+        }
+
+        private static EPCompiled Compile(
+            string key,
+            string directory,
+            IdentityMemoFile memo,
+            CompilerArguments arguments,
+            Func<EPCompiled> compile)
+        {
+            if (key == null) {
+                return compile.Invoke();
+            }
+
+            var store = new CompileCacheStore(directory);
+            var context = AssemblyLoadContext.CurrentContextualReflectionContext ?? AssemblyLoadContext.Default;
+            foreach (var entry in store.Entries(key)) {
+                var stored = store.Read(entry);
+                if (stored != null && Matches(stored.Manifest.Dependencies, context, memo)) {
+                    store.Touch(entry);
+                    return stored;
+                }
+            }
+
+            var compiled = compile.Invoke();
+            if (compiled.Manifest?.Dependencies != null && !ReadsDatabaseMetadata(arguments.Configuration)) {
+                store.Store(key, compiled);
+            }
+
+            return compiled;
+        }
+
+        /// <summary>
+        /// Returns the cache directory when the cache is on, or null when it is off.
+        /// </summary>
+        /// <exception cref="EPCompileException">the cache is on and no directory is set</exception>
+        private static string Directory(CompilerArguments arguments)
+        {
+            var settings = arguments.Configuration?.Compiler?.Cache;
+            if (settings == null || !settings.Enabled) {
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(settings.Directory)) {
+                throw new EPCompileException(
+                    "The compile cache is enabled but no cache directory is configured: set the compile cache's " +
+                    "Directory, or turn the cache off");
+            }
+
+            return settings.Directory;
+        }
+
+        /// <summary>
+        /// A compile whose output depends on something the key cannot see is compiled as without the cache, and not
+        /// stored.
+        /// </summary>
+        private static bool Bypass(CompilerArguments arguments)
+        {
+            try {
+                return SetsOutputOption(arguments.Options) ||
+                       HasTransientConfiguration(arguments.Configuration) ||
+                       NamesXmlSchemaResource(arguments.Configuration) ||
+                       !HasDefaultCompileServices(arguments.Configuration);
+            }
+            catch (Exception ex) {
+                Log.Debug("Compile cache: compiling without the cache: " + ex.Message);
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Every compiler option except the path cache is a callback the key cannot see.
+        /// </summary>
+        private static bool SetsOutputOption(CompilerOptions options)
+        {
+            if (options == null) {
+                return false;
+            }
+
+            return typeof(CompilerOptions)
+                .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(_ => _.CanRead && _.GetIndexParameters().Length == 0)
+                .Where(_ => _.Name != nameof(CompilerOptions.PathCache))
+                .Any(_ => _.GetValue(options) != null);
+        }
+
+        private static bool HasTransientConfiguration(Configuration configuration)
+        {
+            var transients = configuration.Common.TransientConfiguration;
+            return transients != null && transients.Count > 0;
+        }
+
+        /// <summary>
+        /// An XML event type whose schema is named by resource reads a file or URL whose content the key cannot see.
+        /// </summary>
+        private static bool NamesXmlSchemaResource(Configuration configuration)
+        {
+            return configuration.Common.EventTypesXMLDOM.Values
+                .Any(_ => !string.IsNullOrEmpty(_.SchemaResource));
+        }
+
+        /// <summary>
+        /// A compile that reads database metadata is not stored: the schema it read is in neither the key nor the
+        /// dependency record.
+        /// </summary>
+        private static bool ReadsDatabaseMetadata(Configuration configuration)
+        {
+            return configuration.Common.DatabaseReferences.Count > 0;
+        }
+
+        /// <summary>
+        /// The container services that can change compile output must be NEsper's defaults.
+        /// </summary>
+        private static bool HasDefaultCompileServices(Configuration configuration)
+        {
+            var container = configuration.Container;
+            if (container == null) {
+                return true;
+            }
+
+            var typeResolverProvider = container.Resolve<TypeResolverProvider>();
+            if (typeResolverProvider?.GetType() != typeof(TypeResolverProviderDefault) ||
+                typeResolverProvider.TypeResolver?.GetType() != typeof(TypeResolverDefault)) {
+                return false;
+            }
+
+            var serializerFactory = container.Resolve<SerializerFactory>();
+            if (serializerFactory?.GetType() != typeof(SerializerFactory)) {
+                return false;
+            }
+
+            // the default provider gives no references; resolving it to ask would load Roslyn
+            return container.Has<ContainerInitializer.DefaultMetadataReferenceProviderMarker>();
+        }
+
+        /// <summary>
+        /// Whether every assembly of a stored record binds, in the given context, to the code it was compiled
+        /// against: the same MVID, or else the same content identity.  The path modules are pinned by the key.
+        /// </summary>
+        private static bool Matches(
+            EPCompiledDependencies record,
+            AssemblyLoadContext context,
+            IdentityMemoFile memo)
+        {
+            foreach (var dependency in record.Assemblies) {
+                Assembly bound;
+                try {
+                    var name = new AssemblyName(dependency.Name);
+                    if (dependency.Version != null && Version.TryParse(dependency.Version, out var version)) {
+                        name.Version = version;
+                    }
+
+                    bound = context.LoadFromAssemblyName(name);
+                }
+                catch (Exception) {
+                    return false;
+                }
+
+                if (bound == null) {
+                    return false;
+                }
+
+                if (bound.ManifestModule.ModuleVersionId == dependency.Mvid) {
+                    continue;
+                }
+
+                var identity = memo.Identity(bound);
+                if (identity == null || identity != dependency.ContentIdentity) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+} // end of namespace
