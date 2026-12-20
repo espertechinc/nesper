@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -51,9 +52,9 @@ namespace com.espertech.esper.compiler.@internal.cache
         public static string Of(
             string epl,
             CompilerArguments arguments,
-            IdentityMemoFile memo)
+            Func<IList<string>> build)
         {
-            return Compute("epl", encoder => encoder.Write(epl), arguments, memo);
+            return Compute("epl", encoder => encoder.Write(epl), arguments, build);
         }
 
         /// <summary>
@@ -62,30 +63,40 @@ namespace com.espertech.esper.compiler.@internal.cache
         public static string Of(
             common.client.module.Module module,
             CompilerArguments arguments,
-            IdentityMemoFile memo)
+            Func<IList<string>> build)
         {
-            return Compute("module", encoder => encoder.WriteValue(module), arguments, memo);
+            return Compute("module", encoder => encoder.WriteValue(module), arguments, build);
         }
 
+        /// <summary>
+        /// Returns NEsper's own build as the key encodes it: the identity of NEsper.Compiler, NEsper.Common and
+        /// NEsper.Compat, in that order (or the MVID of one that has no identity).
+        /// </summary>
+        public static IList<string> NEsperBuild(IdentityMemoFile memo)
+        {
+            var build = new List<string>(NESPER_ASSEMBLIES.Length);
+            foreach (var name in NESPER_ASSEMBLIES) {
+                var assembly = FindNEsperAssembly(name);
+                var identity = memo.Identity(assembly);
+                build.Add(identity ?? "mvid:" + IdentityMemoFile.Hex(assembly.ManifestModule.ModuleVersionId));
+            }
+
+            return build;
+        }
+
+        /// <param name="build">gives NEsper's build (<see cref="NEsperBuild" />); it is asked for last, so that it
+        /// can be worked out while the input and configuration are encoded</param>
         private static string Compute(
             string kind,
             Action<Encoder> input,
             CompilerArguments arguments,
-            IdentityMemoFile memo)
+            Func<IList<string>> build)
         {
             try {
                 var encoder = new Encoder();
-                encoder.Write("NEsper-CompileCacheKey-1");
+                encoder.Write("NEsper-CompileCacheKey-2");
                 encoder.Write(kind);
                 input.Invoke(encoder);
-
-                encoder.Write(CompilerVersion.COMPILER_VERSION);
-                foreach (var name in NESPER_ASSEMBLIES) {
-                    var assembly = FindNEsperAssembly(name);
-                    var identity = assembly == null ? null : memo.Identity(assembly);
-                    encoder.Write(name);
-                    encoder.Write(identity ?? "mvid:" + assembly?.ManifestModule.ModuleVersionId.ToString("N"));
-                }
 
                 encoder.Write(RuntimeInformation.FrameworkDescription);
 
@@ -110,6 +121,13 @@ namespace com.espertech.esper.compiler.@internal.cache
                     foreach (var identity in identities) {
                         encoder.Write(identity);
                     }
+                }
+
+                encoder.Write(CompilerVersion.COMPILER_VERSION);
+                var nesper = build.Invoke();
+                for (var i = 0; i < NESPER_ASSEMBLIES.Length; i++) {
+                    encoder.Write(NESPER_ASSEMBLIES[i]);
+                    encoder.Write(nesper[i]);
                 }
 
                 return encoder.Hash();
@@ -194,6 +212,9 @@ namespace com.espertech.esper.compiler.@internal.cache
             private const byte MEMBER = 14;
             private const byte END = 15;
 
+            private static readonly ConcurrentDictionary<Type, EncodedMember[]> MEMBERS =
+                new ConcurrentDictionary<Type, EncodedMember[]>();
+
             private readonly MemoryStream _stream = new MemoryStream();
             private readonly HashSet<object> _inProgress = new HashSet<object>(ReferenceEqualityComparer.Instance);
             private int _depth;
@@ -224,8 +245,8 @@ namespace com.espertech.esper.compiler.@internal.cache
 
             public string Hash()
             {
-                using var sha = SHA256.Create();
-                return Convert.ToHexString(sha.ComputeHash(_stream.ToArray())).ToLowerInvariant();
+                var digest = SHA256.HashData(_stream.GetBuffer().AsSpan(0, (int) _stream.Length));
+                return Convert.ToHexString(digest).ToLowerInvariant();
             }
 
             public void WriteValue(object value)
@@ -427,7 +448,26 @@ namespace com.espertech.esper.compiler.@internal.cache
                 _stream.WriteByte(OBJECT);
                 Write(type.FullName);
 
-                var members = new SortedDictionary<string, Func<object>>(StringComparer.Ordinal);
+                foreach (var member in MembersOf(type)) {
+                    _stream.WriteByte(MEMBER);
+                    Write(member.Name);
+                    WriteValue(member.Read(value));
+                }
+
+                _stream.WriteByte(END);
+            }
+
+            /// <summary>
+            /// Returns the members an object of a type is encoded by, sorted by name: its public readable instance
+            /// properties (except the compile cache settings) and its public instance fields.
+            /// </summary>
+            private static EncodedMember[] MembersOf(Type type)
+            {
+                if (MEMBERS.TryGetValue(type, out var known)) {
+                    return known;
+                }
+
+                var members = new List<EncodedMember>();
                 foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)) {
                     if (!property.CanRead || property.GetGetMethod() == null || property.GetIndexParameters().Length > 0) {
                         continue;
@@ -437,20 +477,40 @@ namespace com.espertech.esper.compiler.@internal.cache
                         continue;
                     }
 
-                    members["P:" + property.Name] = () => property.GetValue(value);
+                    members.Add(new EncodedMember("P:" + property.Name, property, null));
                 }
 
                 foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.Instance)) {
-                    members["F:" + field.Name] = () => field.GetValue(value);
+                    members.Add(new EncodedMember("F:" + field.Name, null, field));
                 }
 
-                foreach (var member in members) {
-                    _stream.WriteByte(MEMBER);
-                    Write(member.Key);
-                    WriteValue(member.Value.Invoke());
+                var sorted = members.ToArray();
+                Array.Sort(sorted, (left, right) => string.CompareOrdinal(left.Name, right.Name));
+                MEMBERS[type] = sorted;
+                return sorted;
+            }
+
+            private sealed class EncodedMember
+            {
+                private readonly PropertyInfo _property;
+                private readonly FieldInfo _field;
+
+                public EncodedMember(
+                    string name,
+                    PropertyInfo property,
+                    FieldInfo field)
+                {
+                    Name = name;
+                    _property = property;
+                    _field = field;
                 }
 
-                _stream.WriteByte(END);
+                public string Name { get; }
+
+                public object Read(object value)
+                {
+                    return _property != null ? _property.GetValue(value) : _field.GetValue(value);
+                }
             }
 
             /// <summary>

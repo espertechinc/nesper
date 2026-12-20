@@ -11,7 +11,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Text;
 
@@ -39,16 +38,16 @@ namespace com.espertech.esper.compiler.@internal.cache
 
         private readonly string _file;
         private readonly object _lock = new object();
-        private readonly Dictionary<string, string> _lines;
+        private Dictionary<string, string> _lines;
 
         private IdentityMemoFile(string directory)
         {
             _file = Path.Combine(directory, FILE_NAME);
-            _lines = Load(_file);
         }
 
         /// <summary>
-        /// Returns the memo of a cache directory, read once per process.
+        /// Returns the memo of a cache directory.  Its file is read once per process, when it is first asked for an
+        /// identity.
         /// </summary>
         public static IdentityMemoFile For(string directory)
         {
@@ -67,6 +66,7 @@ namespace com.espertech.esper.compiler.@internal.cache
             }
 
             lock (_lock) {
+                _lines ??= Load(_file);
                 if (_lines.TryGetValue(key, out var known)) {
                     return known;
                 }
@@ -106,12 +106,10 @@ namespace com.espertech.esper.compiler.@internal.cache
                     return null;
                 }
 
-                return string.Join(
-                    SEPARATOR,
-                    info.FullName,
-                    info.Length.ToString(CultureInfo.InvariantCulture),
-                    info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture),
-                    assembly.ManifestModule.ModuleVersionId.ToString("N"));
+                return info.FullName + SEPARATOR +
+                       info.Length.ToString(CultureInfo.InvariantCulture) + SEPARATOR +
+                       info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture) + SEPARATOR +
+                       Hex(assembly.ManifestModule.ModuleVersionId);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException ||
                                        ex is NotSupportedException || ex is ArgumentException) {
@@ -131,12 +129,16 @@ namespace com.espertech.esper.compiler.@internal.cache
                 using var reader = new StreamReader(stream, Encoding.UTF8);
                 string line;
                 while ((line = reader.ReadLine()) != null) {
-                    var fields = line.Split(SEPARATOR);
-                    if (fields.Length != 5 || !IsIdentity(fields[4])) {
+                    // path, length, last-write ticks and MVID, then the identity
+                    var last = line.LastIndexOf(SEPARATOR);
+                    if (last < 0 || CountSeparators(line) != 4) {
                         continue;
                     }
 
-                    lines[string.Join(SEPARATOR, fields.Take(4))] = fields[4];
+                    var identity = line.Substring(last + 1);
+                    if (IsIdentity(identity)) {
+                        lines[line.Substring(0, last)] = identity;
+                    }
                 }
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
@@ -151,8 +153,52 @@ namespace com.espertech.esper.compiler.@internal.cache
         /// </summary>
         private static bool IsIdentity(string value)
         {
-            var hex = value.StartsWith("raw:", StringComparison.Ordinal) ? value.Substring(4) : value;
-            return hex.Length == 64 && hex.All(Uri.IsHexDigit);
+            var start = value.StartsWith("raw:", StringComparison.Ordinal) ? 4 : 0;
+            if (value.Length - start != 64) {
+                return false;
+            }
+
+            for (var i = start; i < value.Length; i++) {
+                if (!Uri.IsHexDigit(value[i])) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static int CountSeparators(string line)
+        {
+            var count = 0;
+            foreach (var character in line) {
+                if (character == SEPARATOR) {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// The MVID as 32 lower-case hex digits, as <c>Guid.ToString("N")</c> writes it.  Formatting a Guid is
+        /// costly the first time in a process, and this runs on every compile served from the cache.
+        /// </summary>
+        internal static string Hex(Guid guid)
+        {
+            Span<byte> bytes = stackalloc byte[16];
+            guid.TryWriteBytes(bytes);
+            // Guid.ToString writes its first three fields most significant byte first
+            Span<byte> ordered = stackalloc byte[16];
+            ordered[0] = bytes[3];
+            ordered[1] = bytes[2];
+            ordered[2] = bytes[1];
+            ordered[3] = bytes[0];
+            ordered[4] = bytes[5];
+            ordered[5] = bytes[4];
+            ordered[6] = bytes[7];
+            ordered[7] = bytes[6];
+            bytes.Slice(8).CopyTo(ordered.Slice(8));
+            return Convert.ToHexString(ordered).ToLowerInvariant();
         }
 
         private void Save()

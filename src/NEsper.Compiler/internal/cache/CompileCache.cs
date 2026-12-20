@@ -7,9 +7,11 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Threading;
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.annotation;
@@ -34,6 +36,8 @@ namespace com.espertech.esper.compiler.@internal.cache
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(CompileCache));
 
+        private static readonly PropertyInfo[] OUTPUT_OPTIONS = OutputOptions();
+
         private const string SCHEMA_RESOURCE = nameof(XMLSchemaAttribute.SchemaResource);
 
         /// <summary>
@@ -50,7 +54,8 @@ namespace com.espertech.esper.compiler.@internal.cache
             }
 
             var memo = IdentityMemoFile.For(directory);
-            return Compile(CompileCacheKey.Of(epl, arguments, memo), directory, memo, arguments, compile);
+            var build = StartNEsperBuild(memo);
+            return Compile(CompileCacheKey.Of(epl, arguments, build), directory, memo, arguments, compile);
         }
 
         /// <summary>
@@ -71,7 +76,8 @@ namespace com.espertech.esper.compiler.@internal.cache
             }
 
             var memo = IdentityMemoFile.For(directory);
-            return Compile(CompileCacheKey.Of(module, arguments, memo), directory, memo, arguments, compile);
+            var build = StartNEsperBuild(memo);
+            return Compile(CompileCacheKey.Of(module, arguments, build), directory, memo, arguments, compile);
         }
 
         private static EPCompiled Compile(
@@ -87,10 +93,15 @@ namespace com.espertech.esper.compiler.@internal.cache
 
             var store = new CompileCacheStore(directory);
             var context = AssemblyLoadContext.CurrentContextualReflectionContext ?? AssemblyLoadContext.Default;
-            foreach (var entry in store.Entries(key)) {
-                var stored = store.Read(entry);
+            var entries = store.Entries(key);
+            for (var i = 0; i < entries.Count; i++) {
+                var stored = store.Read(entries[i]);
                 if (stored != null && Matches(stored.Manifest.Dependencies, context, memo)) {
-                    store.Touch(entry);
+                    // the entries are listed most recently used first, so the first needs no marking
+                    if (i > 0) {
+                        store.Touch(entries[i]);
+                    }
+
                     return stored;
                 }
             }
@@ -101,6 +112,30 @@ namespace com.espertech.esper.compiler.@internal.cache
             }
 
             return compiled;
+        }
+
+        /// <summary>
+        /// Starts working out NEsper's own build for the key on a pool thread, since in a fresh process that means
+        /// reading the identity memo and the files of NEsper's assemblies, which can go on while the input and the
+        /// configuration are encoded.  The returned function gives the result, waiting for it if it is being worked
+        /// out, or working it out on the calling thread if no pool thread has taken it up yet.
+        /// </summary>
+        private static Func<IList<string>> StartNEsperBuild(IdentityMemoFile memo)
+        {
+            var build = new Lazy<IList<string>>(
+                () => CompileCacheKey.NEsperBuild(memo),
+                LazyThreadSafetyMode.ExecutionAndPublication);
+            ThreadPool.UnsafeQueueUserWorkItem(
+                _ => {
+                    try {
+                        _ = build.Value;
+                    }
+                    catch (Exception) {
+                        // the caller sees the same failure when it asks for the value, and compiles without the cache
+                    }
+                },
+                null);
+            return () => build.Value;
         }
 
         /// <summary>
@@ -150,11 +185,27 @@ namespace com.espertech.esper.compiler.@internal.cache
                 return false;
             }
 
-            return typeof(CompilerOptions)
-                .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(_ => _.CanRead && _.GetIndexParameters().Length == 0)
-                .Where(_ => _.Name != nameof(CompilerOptions.PathCache))
-                .Any(_ => _.GetValue(options) != null);
+            foreach (var option in OUTPUT_OPTIONS) {
+                if (option.GetValue(options) != null) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static PropertyInfo[] OutputOptions()
+        {
+            var options = new List<PropertyInfo>();
+            foreach (var property in typeof(CompilerOptions).GetProperties(BindingFlags.Public | BindingFlags.Instance)) {
+                if (property.CanRead &&
+                    property.GetIndexParameters().Length == 0 &&
+                    property.Name != nameof(CompilerOptions.PathCache)) {
+                    options.Add(property);
+                }
+            }
+
+            return options.ToArray();
         }
 
         private static bool HasTransientConfiguration(Configuration configuration)

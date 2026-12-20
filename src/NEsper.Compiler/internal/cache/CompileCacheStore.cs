@@ -53,12 +53,24 @@ namespace com.espertech.esper.compiler.@internal.cache
                     return Array.Empty<string>();
                 }
 
-                return new DirectoryInfo(keyDirectory)
-                    .GetFiles("*" + ENTRY_EXTENSION)
-                    .Where(_ => !_.Name.StartsWith(TEMPORARY_PREFIX, StringComparison.Ordinal))
-                    .OrderByDescending(_ => _.LastWriteTimeUtc)
-                    .Select(_ => _.FullName)
-                    .ToList();
+                var entries = new List<string>();
+                foreach (var file in Directory.GetFiles(keyDirectory, "*" + ENTRY_EXTENSION)) {
+                    if (!Path.GetFileName(file).StartsWith(TEMPORARY_PREFIX, StringComparison.Ordinal)) {
+                        entries.Add(file);
+                    }
+                }
+
+                if (entries.Count > 1) {
+                    var used = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+                    foreach (var entry in entries) {
+                        used[entry] = File.GetLastWriteTimeUtc(entry);
+                    }
+
+                    // newest first
+                    entries.Sort((left, right) => used[right].CompareTo(used[left]));
+                }
+
+                return entries;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
                 Log.Warn("Compile cache: could not list the entries under '" + _directory + "': " + ex.Message);
@@ -205,9 +217,9 @@ namespace com.espertech.esper.compiler.@internal.cache
                 return false;
             }
 
-            using var sha = SHA256.Create();
-            var expected = sha.ComputeHash(bytes, 0, bytes.Length - FOOTER_LENGTH);
-            return expected.AsSpan().SequenceEqual(bytes.AsSpan(bytes.Length - FOOTER_LENGTH));
+            Span<byte> expected = stackalloc byte[FOOTER_LENGTH];
+            SHA256.HashData(bytes.AsSpan(0, bytes.Length - FOOTER_LENGTH), expected);
+            return expected.SequenceEqual(bytes.AsSpan(bytes.Length - FOOTER_LENGTH));
         }
 
         private static void TryDelete(string file)
