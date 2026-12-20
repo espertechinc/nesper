@@ -25,7 +25,6 @@ namespace com.espertech.esper.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void DocumentsCompileCacheAndDependencyCheck()
         {
             var root = CheckoutRoot();

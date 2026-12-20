@@ -97,7 +97,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void CacheOffByDefaultWritesNothing()
         {
             var settings = CacheSettings(new Configuration(Container));
@@ -116,7 +115,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void EnablingCacheWithoutDirectoryIsRefused()
         {
             var configuration = Uncached();
@@ -132,7 +130,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void SameInputIsServedFromCache()
         {
             var first = Compile(MODULE, Cached());
@@ -155,7 +152,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void SameInputAfterUndeployIsServedFromCache()
         {
             var first = Compile(MODULE, Cached());
@@ -173,7 +169,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         [TestCase(InputChange.EplText)]
         [TestCase(InputChange.ConfigurationValue)]
         [TestCase(InputChange.PathParent)]
@@ -222,7 +217,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void DelegateOptionIsNeverServedFromCache()
         {
             EPCompiled CompileNamed()
@@ -241,7 +235,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void PathCacheOptionIsStillServedFromCache()
         {
             var parent = Compile(
@@ -298,7 +291,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         [TestCase(DependencyChange.PropertyRemoved)]
         [TestCase(DependencyChange.PropertyTypeChanged)]
         [TestCase(DependencyChange.MethodBodyChanged)]
@@ -409,7 +401,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void TwoBuildsOfOneLibraryKeepTwoEntries()
         {
             var (one, two) = TwoBuilds();
@@ -424,7 +415,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void EarlierBuildIsServedAgainAfterSwitchingBack()
         {
             var (one, two) = TwoBuilds();
@@ -444,11 +434,11 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void ConcurrentCompilesNeverReadPartialEntry()
         {
             const int threadCount = 12;
             const int rounds = 5;
+            const int compilesPerThread = 3;
             const string other =
                 "@public @buseventtype create schema Ev(Val int);\n" +
                 "@name('s0') select Val * 3 as c from Ev#lastevent;\n";
@@ -456,7 +446,7 @@ namespace com.espertech.esper.runtime.compiler
             for (var round = 0; round < rounds; round++) {
                 _cache.Clear();
                 var configurations = Enumerable.Range(0, threadCount).Select(_ => Cached()).ToArray();
-                var compiled = new EPCompiled[threadCount];
+                var compiled = new EPCompiled[threadCount, compilesPerThread];
                 var failures = new Exception[threadCount];
                 using (var start = new Barrier(threadCount)) {
                     var threads = Enumerable.Range(0, threadCount)
@@ -466,8 +456,8 @@ namespace com.espertech.esper.runtime.compiler
                                     try {
                                         start.SignalAndWait();
                                         // several compiles each, so that reads overlap other threads' writes
-                                        for (var j = 0; j < 3; j++) {
-                                            compiled[i] = Compile(i == 0 ? other : MODULE, configurations[i]);
+                                        for (var j = 0; j < compilesPerThread; j++) {
+                                            compiled[i, j] = Compile(i == 0 ? other : MODULE, configurations[i]);
                                         }
                                     }
                                     catch (Exception e) {
@@ -482,7 +472,9 @@ namespace com.espertech.esper.runtime.compiler
                 Assert.That(failures.Where(_ => _ != null).Select(_ => _.ToString()), Is.Empty);
                 for (var i = 0; i < threadCount; i++) {
                     var expected = i == 0 ? new[] { "15", "30" } : new[] { "10", "20" };
-                    Assert.That(Run(SaveAndRead(compiled[i])), Is.EqualTo(expected));
+                    for (var j = 0; j < compilesPerThread; j++) {
+                        Assert.That(Run(SaveAndRead(compiled[i, j])), Is.EqualTo(expected));
+                    }
                 }
 
                 Assert.That(DamageWarnings(), Is.Empty);
@@ -490,7 +482,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void DamagedEntryIsCompiledAfresh()
         {
             var first = Compile(MODULE, Cached());
@@ -508,7 +499,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void SameInputIsServedFromCacheInLaterProcess()
         {
             var request = Request(_cache.Path, MODULE);
@@ -522,7 +512,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void ConcurrentProcessesNeverReadPartialEntry()
         {
             var request = Request(_cache.Path, MODULE);
