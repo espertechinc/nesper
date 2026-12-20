@@ -178,7 +178,8 @@ namespace com.espertech.esper.compiler.@internal.cache
 
                 Trim(keyDirectory);
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+            catch (Exception ex) {
+                // a failure to store never fails a compile that succeeded
                 Log.Warn("Compile cache: could not store a compile under '" + keyDirectory + "': " + ex.Message);
                 TryDelete(temporary);
             }

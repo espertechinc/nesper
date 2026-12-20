@@ -12,6 +12,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 
 using com.espertech.esper.common.client;
+using com.espertech.esper.common.client.annotation;
 using com.espertech.esper.common.client.configuration;
 using com.espertech.esper.common.client.util;
 using com.espertech.esper.common.@internal.util;
@@ -33,6 +34,8 @@ namespace com.espertech.esper.compiler.@internal.cache
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(CompileCache));
 
+        private const string SCHEMA_RESOURCE = nameof(XMLSchemaAttribute.SchemaResource);
+
         /// <summary>
         /// Compiles EPL text, through the cache when it is on.
         /// </summary>
@@ -42,7 +45,7 @@ namespace com.espertech.esper.compiler.@internal.cache
             Func<EPCompiled> compile)
         {
             var directory = Directory(arguments);
-            if (directory == null || Bypass(arguments)) {
+            if (directory == null || Bypass(arguments) || NamesSchemaResource(epl)) {
                 return compile.Invoke();
             }
 
@@ -59,7 +62,11 @@ namespace com.espertech.esper.compiler.@internal.cache
             Func<EPCompiled> compile)
         {
             var directory = Directory(arguments);
-            if (directory == null || module == null || module.UserObjectCompileTime != null || Bypass(arguments)) {
+            if (directory == null ||
+                module == null ||
+                module.UserObjectCompileTime != null ||
+                Bypass(arguments) ||
+                NamesSchemaResource(module)) {
                 return compile.Invoke();
             }
 
@@ -163,6 +170,46 @@ namespace com.espertech.esper.compiler.@internal.cache
         {
             return configuration.Common.EventTypesXMLDOM.Values
                 .Any(_ => !string.IsNullOrEmpty(_.SchemaResource));
+        }
+
+        /// <summary>
+        /// EPL that may name an XML schema by resource (<c>@XMLSchema(SchemaResource=...)</c> on a
+        /// <c>create xml schema</c>) reads a file or URL at compile time whose content the key cannot see.  The text is
+        /// matched conservatively: any mention of the attribute name, in any letter case, compiles without the cache.
+        /// </summary>
+        private static bool NamesSchemaResource(string epl)
+        {
+            return epl != null && epl.IndexOf(SCHEMA_RESOURCE, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool NamesSchemaResource(Module module)
+        {
+            try {
+                if (NamesSchemaResource(module.ModuleText)) {
+                    return true;
+                }
+
+                if (module.Items == null) {
+                    return false;
+                }
+
+                foreach (var item in module.Items) {
+                    if (item == null) {
+                        continue;
+                    }
+
+                    if (NamesSchemaResource(item.Expression) ||
+                        (item.Model != null && NamesSchemaResource(item.Model.ToEPL()))) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+            catch (Exception ex) {
+                Log.Debug("Compile cache: compiling without the cache: " + ex.Message);
+                return true;
+            }
         }
 
         /// <summary>

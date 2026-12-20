@@ -88,12 +88,14 @@ cannot see:
 - a `Module` has a `UserObjectCompileTime`;
 - the configuration holds a value of a type the cache cannot compare, for example a variable's
   `InitializationValue` that is not a string, number, boolean or enum, or an Avro schema object;
-- an XML event type names its schema by `SchemaResource` (`SchemaText` is fine);
+- an XML event type names its schema by `SchemaResource` (`SchemaText` is fine), whether in the
+  configuration or in the EPL through `@XMLSchema(SchemaResource=...)` on `create xml schema`; any EPL
+  text that mentions `SchemaResource`, even in a comment, compiles without the cache;
 - the container supplies its own type resolver, serializer factory or metadata reference provider;
 - a runtime path is given whose runtime has configured event types or variables of its own.
 
-A compile with database references configured (`Common.DatabaseReferences`) may be served, but is
-not stored: the database metadata it may read is not part of the cache key.
+A compile with database references configured (`Common.DatabaseReferences`) is not stored, so it
+is not served from the cache: the database metadata it may read is not part of the cache key.
 
 Changing anything in the input (EPL, configuration, a path module) compiles afresh. When in doubt
 the cache misses: any change to an assembly that holds event or function classes misses every entry
