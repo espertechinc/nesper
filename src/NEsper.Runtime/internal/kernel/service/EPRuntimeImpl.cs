@@ -461,7 +461,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                     eventTypes,
                     variables,
                     services.DeploymentLoadContexts.CompiledAssemblies,
-                    services.DeploymentLoadContexts.LoadContexts);
+                    services.DeploymentLoadContexts.LoadContexts,
+                    services.DeploymentLoadContexts.DeploymentAssemblies);
             }
         }
 

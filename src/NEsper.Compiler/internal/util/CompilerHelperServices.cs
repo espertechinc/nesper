@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.artifact;
@@ -55,6 +56,7 @@ using com.espertech.esper.common.@internal.serde.compiletime.resolve;
 using com.espertech.esper.common.@internal.serde.runtime.@event;
 using com.espertech.esper.common.@internal.settings;
 using com.espertech.esper.common.@internal.statemgmtsettings;
+using com.espertech.esper.common.@internal.type;
 using com.espertech.esper.common.@internal.util;
 using com.espertech.esper.common.@internal.util.serde;
 using com.espertech.esper.common.@internal.view.core;
@@ -147,6 +149,9 @@ namespace com.espertech.esper.compiler.@internal.util
 			var typeResolverProvider = container.Resolve<TypeResolverProvider>();
 			var resourceManager = container.Resolve<IResourceManager>();
 
+			// what the compiled module's dependency record is built from
+			var dependencyCollector = new CompileDependencyCollector();
+
 			// script
 			var scriptCompiler = MakeScriptCompiler(configuration, typeResolverProvider);
 
@@ -204,6 +209,10 @@ namespace com.espertech.esper.compiler.@internal.util
 					var impl = (EPCompilerPathableImpl)pathable;
 					compileReferences.AddAll(impl.CompiledAssemblies);
 					AddPathLoadContexts(impl.LoadContexts, loadContext, pathLoadContexts);
+					foreach (var deployment in impl.DeploymentAssemblies) {
+						dependencyCollector.AddPathUnit(deployment.Key, null, deployment.Value);
+					}
+
 					pathVariables.MergeFrom(impl.VariablePathRegistry);
 					pathEventTypes.MergeFrom(impl.EventTypePathRegistry);
 					pathExprDeclared.MergeFrom(impl.ExprDeclaredPathRegistry);
@@ -327,6 +336,13 @@ namespace com.espertech.esper.compiler.@internal.util
 
 					cachePathable.EventTypePathRegistry.Traverse((EventType type) =>
 						AddJsonUnderlyingClass(type, typeResolverParent, null));
+					foreach (var cachedDeploymentId in CachedDeploymentIds(cachePathable)) {
+						dependencyCollector.AddPathUnit(
+							cachedDeploymentId,
+							cachePathable.OptionalModuleName,
+							unit.CompiledAssemblies);
+					}
+
 					continue;
 				}
 
@@ -347,6 +363,7 @@ namespace com.espertech.esper.compiler.@internal.util
 
 				var provider = ModuleProviderUtil.Analyze(unit, unitLoadContext, typeResolverParent, pathClassProvided);
 				var unitModuleName = provider.ModuleProvider.ModuleName;
+				dependencyCollector.AddPathUnit("D" + deploymentNumber, unitModuleName, unit.CompiledAssemblies);
 
 				// initialize event types
 				var moduleTypes = new LinkedHashMap<string,EventType>();
@@ -577,6 +594,16 @@ namespace com.espertech.esper.compiler.@internal.util
 			}
 
 			var moduleDependencies = new ModuleDependenciesCompileTime();
+			dependencyCollector.UsedPathObjects = () => UsedPathObjects(
+				moduleDependencies,
+				pathEventTypes,
+				pathNamedWindows,
+				pathTables,
+				pathContexts,
+				pathVariables,
+				pathExprDeclared,
+				pathScript,
+				pathClassProvided);
 
 			// build bean space of public and protected
 			var eventTypeCompileTimeResolver = new EventTypeCompileTimeResolver(
@@ -712,7 +739,7 @@ namespace com.espertech.esper.compiler.@internal.util
 				}
 			}
 
-			return new ModuleCompileTimeServices(
+			var services = new ModuleCompileTimeServices(
 				objectCopier,
 				threadLocalManager,
 				serializerFactory,
@@ -760,6 +787,93 @@ namespace com.espertech.esper.compiler.@internal.util
 				variableCompileTimeResolver,
 				viewResolutionService,
 				xmlFragmentEventTypeFactory);
+
+			// from here on, the types the compile resolves are recorded; a fire-and-forget query has no record
+			if (!isFireAndForget) {
+				services.DependencyCollector = dependencyCollector;
+				if (importServiceCompileTime is ImportServiceCompileTimeImpl recordingImportService) {
+					recordingImportService.DependencyCollector = dependencyCollector;
+				}
+			}
+
+			return services;
+		}
+
+		/// <summary>
+		/// Returns the deployment ids that a path-cache entry's objects are tagged with.
+		/// </summary>
+		private static ISet<string> CachedDeploymentIds(EPCompilerPathableImpl pathable)
+		{
+			var moduleName = pathable.OptionalModuleName;
+			var ids = new HashSet<string>();
+
+			void Collect<TK, TE>(PathRegistry<TK, TE> registry) where TK : class
+			{
+				foreach (var entry in registry.Entities.Values) {
+					var deploymentId = entry.GetDeploymentId(moduleName);
+					if (deploymentId != null) {
+						ids.Add(deploymentId);
+					}
+				}
+			}
+
+			Collect(pathable.VariablePathRegistry);
+			Collect(pathable.EventTypePathRegistry);
+			Collect(pathable.ExprDeclaredPathRegistry);
+			Collect(pathable.NamedWindowPathRegistry);
+			Collect(pathable.TablePathRegistry);
+			Collect(pathable.ContextPathRegistry);
+			Collect(pathable.ScriptPathRegistry);
+			Collect(pathable.ClassProvidedPathRegistry);
+			return ids;
+		}
+
+		/// <summary>
+		/// Returns the path objects a module uses, each as the deployment id its path registry tags it with and the
+		/// module name it was declared in.
+		/// </summary>
+		private static IEnumerable<Pair<string, string>> UsedPathObjects(
+			ModuleDependenciesCompileTime dependencies,
+			PathRegistry<string, EventType> pathEventTypes,
+			PathRegistry<string, NamedWindowMetaData> pathNamedWindows,
+			PathRegistry<string, TableMetaData> pathTables,
+			PathRegistry<string, ContextMetaData> pathContexts,
+			PathRegistry<string, VariableMetaData> pathVariables,
+			PathRegistry<string, ExpressionDeclItem> pathExprDeclared,
+			PathRegistry<NameAndParamNum, ExpressionScriptProvided> pathScript,
+			PathRegistry<string, ClassProvided> pathClassProvided)
+		{
+			var result = new List<Pair<string, string>>();
+
+			void Collect<TE>(
+				IEnumerable<NameAndModule> used,
+				PathRegistry<string, TE> registry)
+			{
+				foreach (var item in used.ToList()) {
+					var deploymentId = registry.GetDeploymentId(item.Name, item.ModuleName);
+					if (deploymentId != null) {
+						result.Add(new Pair<string, string>(deploymentId, item.ModuleName));
+					}
+				}
+			}
+
+			Collect(dependencies.PathEventTypes, pathEventTypes);
+			Collect(dependencies.PathNamedWindows, pathNamedWindows);
+			Collect(dependencies.PathTables, pathTables);
+			Collect(dependencies.PathContexts, pathContexts);
+			Collect(dependencies.PathVariables, pathVariables);
+			Collect(dependencies.PathExpressions, pathExprDeclared);
+			Collect(dependencies.PathClasses, pathClassProvided);
+			foreach (var script in dependencies.PathScripts.ToList()) {
+				var deploymentId = pathScript.GetDeploymentId(
+					new NameAndParamNum(script.Name, script.ParamNum),
+					script.ModuleName);
+				if (deploymentId != null) {
+					result.Add(new Pair<string, string>(deploymentId, script.ModuleName));
+				}
+			}
+
+			return result;
 		}
 
 		public static ScriptCompiler MakeScriptCompiler(

@@ -43,6 +43,25 @@ namespace com.espertech.esper.common.client
         }
 
         /// <summary>
+        /// Ctor.
+        /// </summary>
+        /// <param name="compilerVersion">compiler version</param>
+        /// <param name="moduleProviderClassName">class name of the class providing the module, or null for fire-and-forget query</param>
+        /// <param name="queryProviderClassName">class name of the class providing the fire-and-forget query, or null when this is a module</param>
+        /// <param name="targetHa">indicates whether the compiler targets high-availability</param>
+        /// <param name="dependencies">what the module was compiled against, or null when not recorded</param>
+        public EPCompiledManifest(
+            string compilerVersion,
+            string moduleProviderClassName,
+            string queryProviderClassName,
+            bool targetHa,
+            EPCompiledDependencies dependencies)
+            : this(compilerVersion, moduleProviderClassName, queryProviderClassName, targetHa)
+        {
+            Dependencies = dependencies;
+        }
+
+        /// <summary>
         /// Returns the compiler version.
         /// </summary>
         /// <returns>compiler version</returns>
@@ -64,6 +83,13 @@ namespace com.espertech.esper.common.client
         /// Returns true if the compiler targets high-availability.
         /// </summary>
         public bool IsTargetHA => _targetHA;
+
+        /// <summary>
+        /// Returns the dependency record: what the module was compiled against.  Null for a fire-and-forget query and
+        /// for a module read from a file written before the record existed; such a module is deployed without a
+        /// dependency check.  The record is a NEsper addition; Java Esper has no counterpart.
+        /// </summary>
+        public EPCompiledDependencies Dependencies { get; }
 
         /// <summary>
         /// Write the manifest to output.

@@ -68,6 +68,8 @@ namespace com.espertech.esper.common.@internal.settings
             }
 
             if (field.IsPublic && field.IsStatic) {
+                // a constant's value is copied into the output, so the class it came from is a dependency
+                (importService as ImportServiceCompileTimeImpl)?.DependencyCollector?.AddType(field.DeclaringType);
                 return new EnumValue(clazz, field);
             }
 

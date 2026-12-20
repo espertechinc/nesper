@@ -12,6 +12,7 @@ using System.Linq;
 using System.Reflection;
 
 using com.espertech.esper.common.client;
+using com.espertech.esper.common.@internal.compile.compiler;
 using com.espertech.esper.common.@internal.context.module;
 using com.espertech.esper.compat;
 
@@ -36,6 +37,12 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         /// reference its assemblies (<see cref="CompiledAssemblies"/>).
         /// </summary>
         private readonly IDictionary<string, EPCompiled> _compileds = new Dictionary<string, EPCompiled>();
+
+        /// <summary>
+        /// The identity of each deployment's compiled output, computed the first time a dependency check or a compile
+        /// asks for it, and dropped with the deployment's context.
+        /// </summary>
+        private readonly IDictionary<string, string> _identities = new Dictionary<string, string>();
 
         /// <summary>
         /// Constructor.
@@ -157,6 +164,52 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         }
 
         /// <summary>
+        /// Returns a snapshot of the compiled assemblies of each deployment, by deployment id, for compiles against
+        /// the runtime path: a compile records the deployments it uses in its dependency record.
+        /// </summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<CompiledAssembly>> DeploymentAssemblies {
+            get {
+                lock (_contexts) {
+                    return _compileds.ToDictionary(
+                        _ => _.Key,
+                        _ => (IReadOnlyList<CompiledAssembly>) _.Value.CompiledAssemblies.ToList());
+                }
+            }
+        }
+
+        /// <summary>
+        /// Returns the identity of the compiled output of the deployment whose context holds the named assembly, or
+        /// null when no deployment holds it.  The identity is computed once per deployment.
+        /// </summary>
+        /// <param name="assemblyName">the simple name of one of the deployment's compiled assemblies</param>
+        /// <returns>identity, or null</returns>
+        public string FindDeploymentIdentity(string assemblyName)
+        {
+            string deploymentId;
+            EPCompiled compiled;
+            lock (_contexts) {
+                var found = _contexts.FirstOrDefault(_ => _.Value.Contains(assemblyName));
+                if (found.Key == null || !_compileds.TryGetValue(found.Key, out compiled)) {
+                    return null;
+                }
+
+                deploymentId = found.Key;
+                if (_identities.TryGetValue(deploymentId, out var known)) {
+                    return known;
+                }
+            }
+
+            var identity = CompileDependencyCollector.PathUnitIdentity(compiled.CompiledAssemblies);
+            lock (_contexts) {
+                if (_compileds.TryGetValue(deploymentId, out var current) && current == compiled) {
+                    _identities[deploymentId] = identity;
+                }
+            }
+
+            return identity;
+        }
+
+        /// <summary>
         /// Removes and unloads the load context of a deployment, if it has one.
         /// </summary>
         /// <param name="deploymentId">deployment id</param>
@@ -170,6 +223,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
                 _contexts.Remove(deploymentId);
                 _compileds.Remove(deploymentId);
+                _identities.Remove(deploymentId);
             }
 
             context.Dispose();
@@ -185,6 +239,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 contexts = _contexts.Values.ToList();
                 _contexts.Clear();
                 _compileds.Clear();
+                _identities.Clear();
             }
 
             foreach (var context in contexts) {

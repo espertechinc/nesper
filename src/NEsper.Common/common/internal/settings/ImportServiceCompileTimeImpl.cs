@@ -12,6 +12,7 @@ using System.Reflection;
 
 using com.espertech.esper.common.client.configuration.compiler;
 using com.espertech.esper.common.client.hook.aggfunc;
+using com.espertech.esper.common.@internal.compile.compiler;
 using com.espertech.esper.common.@internal.epl.agg.access.linear;
 using com.espertech.esper.common.@internal.epl.approx.countminsketch;
 using com.espertech.esper.common.@internal.epl.expression.agg.accessagg;
@@ -69,6 +70,46 @@ namespace com.espertech.esper.common.@internal.settings
             _advancedIndexProviders.Put("mxcifquadtree", new AdvancedIndexFactoryProviderMXCIFQuadTree());
             _dateTimeMethods = new Dictionary<string, ConfigurationCompilerPlugInDateTimeMethod>();
             _enumMethods = new Dictionary<string, ConfigurationCompilerPlugInEnumMethod>();
+        }
+
+        /// <summary>
+        /// Records every type this service resolves, once set; null records nothing.  Set after the compile services
+        /// are built, so that the configured types a module never uses are not recorded.
+        /// </summary>
+        public CompileDependencyCollector DependencyCollector { get; set; }
+
+        /// <summary>
+        /// Returns the type resolver, which records what it resolves when a dependency collector is set.
+        /// </summary>
+        public override TypeResolver TypeResolver {
+            get {
+                var resolver = base.TypeResolver;
+                var collector = DependencyCollector;
+                return collector == null ? resolver : new RecordingTypeResolver(resolver, collector);
+            }
+        }
+
+        private sealed class RecordingTypeResolver : TypeResolver
+        {
+            private readonly TypeResolver _resolver;
+            private readonly CompileDependencyCollector _collector;
+
+            public RecordingTypeResolver(
+                TypeResolver resolver,
+                CompileDependencyCollector collector)
+            {
+                _resolver = resolver;
+                _collector = collector;
+            }
+
+            public Type ResolveType(
+                string typeName,
+                bool resolve = false)
+            {
+                var type = _resolver?.ResolveType(typeName, resolve);
+                _collector.AddType(type);
+                return type;
+            }
         }
 
         public void AddSingleRow(

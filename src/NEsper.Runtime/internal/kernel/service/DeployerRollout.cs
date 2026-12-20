@@ -59,6 +59,22 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				}
 			}
 
+			// per-deployment: refuse a module compiled against other code before any generated code runs; the other
+			// items of the rollout count as deployed
+			for (var i = 0; i < items.Length; i++) {
+				try {
+					DeployerDependencyCheck.Check(i, compileds[i], loadContexts[i], deploymentLoadContexts);
+				}
+				catch (EPDeployException) {
+					RolloutCleanClassloader(deploymentIds, runtime.ServicesContext);
+					throw;
+				}
+				catch (Exception ex) {
+					RolloutCleanClassloader(deploymentIds, runtime.ServicesContext);
+					throw new EPDeployException(ex.Message, ex, i);
+				}
+			}
+
 			// per-deployment: obtain module providers
 			var moduleProviders = new ModuleProviderCLPair[items.Length];
 			for (var i = 0; i < items.Length; i++) {

@@ -283,6 +283,11 @@ namespace com.espertech.esper.common.@internal.compile.stage3
 
         public ImportServiceCompileTime ImportServiceCompileTime { get; set; }
 
+        /// <summary>
+        /// Collects what the compiled module's dependency record is built from; null when nothing is recorded.
+        /// </summary>
+        public CompileDependencyCollector DependencyCollector { get; set; }
+
         public ExprDeclaredCompileTimeRegistry ExprDeclaredCompileTimeRegistry { get; }
 
         public ExprDeclaredCompileTimeResolver ExprDeclaredCompileTimeResolver { get; }

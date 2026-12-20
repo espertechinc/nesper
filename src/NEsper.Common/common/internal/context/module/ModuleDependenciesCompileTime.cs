@@ -135,6 +135,20 @@ namespace com.espertech.esper.common.@internal.context.module
 
         public ICollection<NameAndModule> PathEventTypes => pathEventTypes;
 
+        public ICollection<NameAndModule> PathNamedWindows => pathNamedWindows;
+
+        public ICollection<NameAndModule> PathTables => pathTables;
+
+        public ICollection<NameAndModule> PathVariables => pathVariables;
+
+        public ICollection<NameAndModule> PathContexts => pathContexts;
+
+        public ICollection<NameAndModule> PathExpressions => pathExpressions;
+
+        public ICollection<NameParamNumAndModule> PathScripts => pathScripts;
+
+        public ICollection<NameAndModule> PathClasses => pathClasses;
+
         public void Make(
             CodegenProperty property,
             CodegenClassScope classScope)
