@@ -46,7 +46,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void RecordNamesEveryApplicationAssemblyTheModuleUses()
         {
             var eventName = SupportLibrary.NewName("Events");
@@ -66,14 +65,16 @@ namespace com.espertech.esper.runtime.compiler
             AssertListed(dependencies, events);
             AssertListed(dependencies, functions);
             var names = dependencies.Select(_ => (string) _.Name).ToList();
-            Assert.That(names, Does.Contain("NEsper.Common"));
-            Assert.That(names, Does.Contain("NEsper.Compat"));
-            Assert.That(names, Does.Contain("NEsper.Compiler"));
+            foreach (var own in new[] { "NEsper.Common", "NEsper.Compat", "NEsper.Compiler" }) {
+                var entry = dependencies.Single(_ => (string) _.Name == own);
+                Assert.That(Convert.ToString((object) entry.Version), Is.Not.Null.And.Not.Empty);
+                Assert.That(Convert.ToString((object) entry.ContentIdentity), Is.Not.Null.And.Not.Empty);
+            }
+
             Assert.That(names.Intersect(AssemblyNames(compiled)), Is.Empty, "the module's own assemblies are listed");
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void RecordIncludesConstantBaseTypeInterfaceAndImportAssemblies()
         {
             var constantName = SupportLibrary.NewName("Constants");
@@ -115,7 +116,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void RecordNamesPathModules()
         {
             var parent = Compile(

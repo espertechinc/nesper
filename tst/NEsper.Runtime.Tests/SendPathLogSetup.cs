@@ -121,7 +121,13 @@ public class SendPathLogSetup
 
         public void Warn(string messageFormat, params object[] args)
         {
-            Warnings.Enqueue(string.Format(messageFormat, args));
+            // some warnings use "{}" placeholders, which string.Format refuses; the logger must not throw
+            try {
+                Warnings.Enqueue(string.Format(messageFormat, args));
+            }
+            catch (FormatException) {
+                Warnings.Enqueue(messageFormat + " " + string.Join(" ", args));
+            }
         }
 
         public void Warn(string message, Exception e)

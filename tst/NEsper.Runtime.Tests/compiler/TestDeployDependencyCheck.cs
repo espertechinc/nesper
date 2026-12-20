@@ -101,7 +101,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         [TestCase(EventChange.None)]
         [TestCase(EventChange.PropertyRemoved)]
         [TestCase(EventChange.PropertyTypeChanged)]
@@ -149,7 +148,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void DeployRefusesOtherBuildWithSameNameAndVersion()
         {
             var name = SupportLibrary.NewName("Events");
@@ -166,7 +164,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void DeployRefusesChangedConstant()
         {
             var name = SupportLibrary.NewName("Constants");
@@ -184,7 +181,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         [TestCase(null)]
         [TestCase("0.9.0.0")]
         public void DeployRefusesMissingOrLowerVersionAssembly(string boundVersion)
@@ -204,7 +200,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         [TestCase(false)]
         [TestCase(true)]
         public void DeployRefusesRecompiledPathParent(bool changeShape)
@@ -236,7 +231,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         [TestCase("NEsper.Common")]
         [TestCase("NEsper.Compat")]
         public void DeployRefusesOtherNEsperBuild(string assemblyName)
@@ -295,7 +289,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void CheckFollowsSplitLoadCopy()
         {
             var name = SupportLibrary.NewName("Events");
@@ -323,7 +316,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void CheckFollowsResolvingHook()
         {
             var name = SupportLibrary.NewName("Events");
@@ -350,7 +342,6 @@ namespace com.espertech.esper.runtime.compiler
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void UnchangedDependenciesDeployAndMatchFreshCompile()
         {
             var eventName = SupportLibrary.NewName("Events");

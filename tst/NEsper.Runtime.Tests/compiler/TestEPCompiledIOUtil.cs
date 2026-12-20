@@ -155,7 +155,6 @@ namespace com.espertech.esper.runtime.compiler
         //   @public @buseventtype create json schema VersionOneEvent(p0 string, p1 int);
         //   @name('s0') select p0, p1 * 2 as c from VersionOneEvent#lastevent;
         [Test]
-        [Ignore("Not implemented yet")]
         public void VersionOneFileStillDeploys()
         {
             var file = new FileInfo(

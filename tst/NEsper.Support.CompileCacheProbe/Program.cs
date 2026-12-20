@@ -172,6 +172,17 @@ namespace NEsper.Support.CompileCacheProbe
             public bool IsErrorEnabled => true;
             public bool IsFatalEnabled => true;
 
+            // some messages use "{}" placeholders, which string.Format refuses; the logger must not throw
+            private static void Record(string messageFormat, object[] args)
+            {
+                try {
+                    Warnings.Enqueue(string.Format(messageFormat, args));
+                }
+                catch (FormatException) {
+                    Warnings.Enqueue(messageFormat + " " + string.Join(" ", args));
+                }
+            }
+
             public void Debug(string message) { }
             public void Debug(string messageFormat, params object[] args) { }
             public void Debug(string message, Exception e) { }
@@ -179,13 +190,13 @@ namespace NEsper.Support.CompileCacheProbe
             public void Info(string messageFormat, params object[] args) { }
             public void Info(string message, Exception e) { }
             public void Warn(string message) => Warnings.Enqueue(message);
-            public void Warn(string messageFormat, params object[] args) => Warnings.Enqueue(string.Format(messageFormat, args));
+            public void Warn(string messageFormat, params object[] args) => Record(messageFormat, args);
             public void Warn(string message, Exception e) => Warnings.Enqueue(message + " " + e.Message);
             public void Error(string message) => Warnings.Enqueue(message);
-            public void Error(string messageFormat, params object[] args) => Warnings.Enqueue(string.Format(messageFormat, args));
+            public void Error(string messageFormat, params object[] args) => Record(messageFormat, args);
             public void Error(string message, Exception e) => Warnings.Enqueue(message + " " + e.Message);
             public void Fatal(string message) => Warnings.Enqueue(message);
-            public void Fatal(string messageFormat, params object[] args) => Warnings.Enqueue(string.Format(messageFormat, args));
+            public void Fatal(string messageFormat, params object[] args) => Record(messageFormat, args);
             public void Fatal(string message, Exception e) => Warnings.Enqueue(message + " " + e.Message);
         }
     }
