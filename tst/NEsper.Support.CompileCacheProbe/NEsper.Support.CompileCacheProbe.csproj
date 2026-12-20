@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\NEsper.Common\NEsper.Common.csproj" />
+        <ProjectReference Include="..\..\src\NEsper.Compiler\NEsper.Compiler.csproj" />
+        <ProjectReference Include="..\..\src\NEsper.Runtime\NEsper.Runtime.csproj" />
+    </ItemGroup>
+</Project>

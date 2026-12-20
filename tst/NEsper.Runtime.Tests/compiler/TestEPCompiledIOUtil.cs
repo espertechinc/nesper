@@ -151,6 +151,31 @@ namespace com.espertech.esper.runtime.compiler
                 });
         }
 
+        // written by EPCompiledIOUtil.Write in file format version 1, from the module:
+        //   @public @buseventtype create json schema VersionOneEvent(p0 string, p1 int);
+        //   @name('s0') select p0, p1 * 2 as c from VersionOneEvent#lastevent;
+        [Test]
+        [Ignore("Not implemented yet")]
+        public void VersionOneFileStillDeploys()
+        {
+            var file = new FileInfo(
+                Path.Combine(AppContext.BaseDirectory, "compiler", "resources", "module-format-v1.epc"));
+
+            var read = EPCompiledIOUtil.Read(file);
+            Assert.That((object) ((dynamic) read.Manifest).Dependencies, Is.Null);
+
+            WithRuntime(
+                MakeConfiguration(),
+                runtime => {
+                    var deployment = runtime.DeploymentService.Deploy(read);
+                    runtime.EventService.SendEventJson("{\"p0\": \"E1\", \"p1\": 21}", "VersionOneEvent");
+
+                    var row = deployment.Statements.Single(_ => _.Name == "s0").First();
+                    Assert.That(row.Get("p0"), Is.EqualTo("E1"));
+                    Assert.That(row.Get("c"), Is.EqualTo(42));
+                });
+        }
+
         [Test]
         public void TestReadRefusesOtherContent()
         {

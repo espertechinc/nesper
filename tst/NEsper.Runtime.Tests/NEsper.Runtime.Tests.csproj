@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
     </PropertyGroup>
@@ -35,6 +35,12 @@
                           ReferenceOutputAssembly="false" OutputItemType="None" CopyToOutputDirectory="PreserveNewest" />
         <ProjectReference Include="..\NEsper.Support.LateAssemblyThree\NEsper.Support.LateAssemblyThree.csproj"
                           ReferenceOutputAssembly="false" OutputItemType="None" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- copied to the output, where tests also start it as another process -->
+        <ProjectReference Include="..\NEsper.Support.CompileCacheProbe\NEsper.Support.CompileCacheProbe.csproj" />
+        <None Include="compiler\resources\module-format-v1.epc" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(NetFramework)'=='true'">
