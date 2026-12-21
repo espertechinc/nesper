@@ -88,6 +88,12 @@ namespace com.espertech.esper.compiler.@internal.util
 					compileTimeServices,
 					compilerOptions,
 					path);
+				manifest = new EPCompiledManifest(
+					manifest.CompilerVersion,
+					manifest.ModuleProviderClassName,
+					manifest.QueryProviderClassName,
+					manifest.IsTargetHA,
+					CompileDependencyRecorder.Record(compileTimeServices, compilationState.Artifacts));
 			}
 			catch (EPCompileException) {
 				throw;

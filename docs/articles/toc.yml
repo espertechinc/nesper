@@ -1,2 +1,4 @@
 - name: Introduction
   href: intro.md
+- name: Compile cache and dependency checks
+  href: compile-cache.md

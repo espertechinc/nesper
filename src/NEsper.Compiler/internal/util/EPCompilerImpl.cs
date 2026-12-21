@@ -36,6 +36,7 @@ using com.espertech.esper.compat.collections;
 using com.espertech.esper.compat.logging;
 using com.espertech.esper.compiler.client;
 using com.espertech.esper.compiler.client.option;
+using com.espertech.esper.compiler.@internal.cache;
 
 using static com.espertech.esper.compiler.@internal.util.CompilerHelperServices;
 using static com.espertech.esper.compiler.@internal.util.CompilerHelperSingleEPL;
@@ -71,6 +72,13 @@ namespace com.espertech.esper.compiler.@internal.util
                 arguments = new CompilerArguments(new Configuration());
             }
 
+            return CompileCache.Compile(epl, arguments, () => CompileUncached(epl, arguments));
+        }
+
+        private EPCompiled CompileUncached(
+            string epl,
+            CompilerArguments arguments)
+        {
             try {
                 var module = EPLModuleUtil.ParseInternal(epl, null);
                 IList<Compilable> compilables = new List<Compilable>();
@@ -174,6 +182,13 @@ namespace com.espertech.esper.compiler.@internal.util
                 arguments = new CompilerArguments(new Configuration());
             }
 
+            return CompileCache.Compile(module, arguments, () => CompileUncached(module, arguments));
+        }
+
+        private EPCompiled CompileUncached(
+            Module module,
+            CompilerArguments arguments)
+        {
             // determine module name
             var moduleName = DetermineModuleName(arguments.Options, module);
             var moduleUses = DetermineModuleUses(moduleName, arguments.Options, module);

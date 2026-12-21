@@ -19,7 +19,7 @@ namespace com.espertech.esper.compiler.client.util
 	/// <summary>
 	/// IO-related utilized for <seealso cref="EPCompiled" />: writes a compiled module or fire-and-forget query to a
 	/// file and reads it back.  The file holds the manifest and every compiled assembly (name, exported type names and
-	/// image).  Nothing is loaded when reading: the runtime loads the assemblies when it deploys the module or executes
+	/// image), and, from file format version 2, the manifest's dependency record.  Nothing is loaded when reading: the runtime loads the assemblies when it deploys the module or executes
 	/// the query.
 	/// </summary>
 	public class EPCompiledIOUtil
@@ -50,9 +50,15 @@ namespace com.espertech.esper.compiler.client.util
 		private const string FILE_MAGIC = "NEsper-EPCompiled";
 
 		/// <summary>
-		/// Version of the file layout; a file of another version is refused.
+		/// Version of the file layout written.  Version 2 adds the manifest's dependency record; a version-1 file
+		/// (no record) is still read.  A file of any other version is refused.
 		/// </summary>
-		private const int FILE_FORMAT_VERSION = 1;
+		private const int FILE_FORMAT_VERSION = 2;
+
+		/// <summary>
+		/// The first file layout, without a dependency record.
+		/// </summary>
+		private const int FILE_FORMAT_VERSION_NO_RECORD = 1;
 
 		/// <summary>
 		/// Reads a compiled module or fire-and-forget query from a file written by
@@ -84,15 +90,23 @@ namespace com.espertech.esper.compiler.client.util
 				}
 
 				var version = reader.ReadInt32();
-				if (version != FILE_FORMAT_VERSION) {
+				if (version != FILE_FORMAT_VERSION && version != FILE_FORMAT_VERSION_NO_RECORD) {
 					throw new IOException(
 						"Unsupported compiled module or query file format version " + version +
-						", expected version " + FILE_FORMAT_VERSION);
+						", expected version " + FILE_FORMAT_VERSION_NO_RECORD + " or " + FILE_FORMAT_VERSION);
 				}
 
 				EPCompiledManifest manifest;
 				using (var input = new BinaryDataInput(stream)) {
 					manifest = EPCompiledManifest.Read(input);
+					if (version == FILE_FORMAT_VERSION && input.ReadBoolean()) {
+						manifest = new EPCompiledManifest(
+							manifest.CompilerVersion,
+							manifest.ModuleProviderClassName,
+							manifest.QueryProviderClassName,
+							manifest.IsTargetHA,
+							EPCompiledDependencies.Read(input));
+					}
 				}
 
 				var assemblyCount = ReadCount(reader);
@@ -159,6 +173,9 @@ namespace com.espertech.esper.compiler.client.util
 
 			using (var output = new BinaryDataOutput(stream)) {
 				compiled.Manifest.Write(output);
+				var dependencies = compiled.Manifest.Dependencies;
+				output.WriteBoolean(dependencies != null);
+				dependencies?.Write(output);
 			}
 
 			writer.Write(compiled.CompiledAssemblies.Count);

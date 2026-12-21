@@ -106,6 +106,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NEsper.Benchmarks.EndToEnd"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NEsper.Benchmarks.Contention", "tst\NEsper.Benchmarks.Contention\NEsper.Benchmarks.Contention.csproj", "{C2A4F6B7-08D3-4D0E-8E57-6F2B91D4A3C8}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NEsper.Support.CompileCacheProbe", "tst\NEsper.Support.CompileCacheProbe\NEsper.Support.CompileCacheProbe.csproj", "{252DF521-6729-4454-A78F-AA781A64F33C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -632,6 +634,18 @@ Global
 		{C2A4F6B7-08D3-4D0E-8E57-6F2B91D4A3C8}.Release|x64.Build.0 = Release|Any CPU
 		{C2A4F6B7-08D3-4D0E-8E57-6F2B91D4A3C8}.Release|x86.ActiveCfg = Release|Any CPU
 		{C2A4F6B7-08D3-4D0E-8E57-6F2B91D4A3C8}.Release|x86.Build.0 = Release|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Debug|x64.Build.0 = Debug|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Debug|x86.Build.0 = Debug|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Release|x64.ActiveCfg = Release|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Release|x64.Build.0 = Release|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Release|x86.ActiveCfg = Release|Any CPU
+		{252DF521-6729-4454-A78F-AA781A64F33C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -682,6 +696,7 @@ Global
 		{053E7ED5-D302-437D-ABD4-977BF3849FE6} = {64E875A7-9654-43CF-87C3-FB3169CB7E20}
 		{7711796E-EB1D-4F59-AF75-AB02E97C3820} = {64E875A7-9654-43CF-87C3-FB3169CB7E20}
 		{C2A4F6B7-08D3-4D0E-8E57-6F2B91D4A3C8} = {64E875A7-9654-43CF-87C3-FB3169CB7E20}
+		{252DF521-6729-4454-A78F-AA781A64F33C} = {64E875A7-9654-43CF-87C3-FB3169CB7E20}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {ECCBA704-EBC2-49C4-8521-486AF157D4B2}

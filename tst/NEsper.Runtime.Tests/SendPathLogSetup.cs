@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 using com.espertech.esper.common.@internal.statement.dispatch;
@@ -9,7 +10,8 @@ using NUnit.Framework;
 /// <summary>
 /// Installs a recording log factory for the whole test assembly, before any runtime is created. The engine
 /// holds its loggers in static fields, so the factory has to be in place before those types are first used.
-/// Every level is off, except while a test turns Info on for the dispatch service. Declared outside any
+/// Warnings are kept for tests to read; every other level is off, except while a test turns Info on for the dispatch
+/// service. Declared outside any
 /// namespace so that it applies to all tests of the assembly.
 /// </summary>
 [SetUpFixture]
@@ -21,6 +23,11 @@ public class SendPathLogSetup
     private static List<string> _record;
 
     private Func<Type, ILog> _previousFactory;
+
+    /// <summary>
+    /// Every warning logged by a logger of this assembly's run.
+    /// </summary>
+    internal static readonly ConcurrentQueue<string> Warnings = new ConcurrentQueue<string>();
 
     [OneTimeSetUp]
     public void InstallLogFactory()
@@ -70,7 +77,7 @@ public class SendPathLogSetup
 
         public bool IsDebugEnabled => false;
         public bool IsInfoEnabled => _isDispatchService && _dispatchInfoEnabled;
-        public bool IsWarnEnabled => false;
+        public bool IsWarnEnabled => true;
         public bool IsErrorEnabled => false;
         public bool IsFatalEnabled => false;
 
@@ -109,14 +116,23 @@ public class SendPathLogSetup
 
         public void Warn(string message)
         {
+            Warnings.Enqueue(message);
         }
 
         public void Warn(string messageFormat, params object[] args)
         {
+            // some warnings use "{}" placeholders, which string.Format refuses; the logger must not throw
+            try {
+                Warnings.Enqueue(string.Format(messageFormat, args));
+            }
+            catch (FormatException) {
+                Warnings.Enqueue(messageFormat + " " + string.Join(" ", args));
+            }
         }
 
         public void Warn(string message, Exception e)
         {
+            Warnings.Enqueue(message + " " + e?.Message);
         }
 
         public void Error(string message)

@@ -60,6 +60,33 @@ namespace com.espertech.esper.common.client.configuration
         }
 
         [Test]
+        public void CompileCacheIsReadFromXmlConfiguration()
+        {
+            const string Template =
+                "<esper-configuration xmlns=\"http://www.espertech.com/schema/esper\">" +
+                "<compiler>{0}</compiler></esper-configuration>";
+
+            Configuration Read(string compilerContent)
+            {
+                var document = new System.Xml.XmlDocument();
+                document.LoadXml(string.Format(Template, compilerContent));
+                return new Configuration(container).Configure(document);
+            }
+
+            var directory = Path.Combine(Path.GetTempPath(), "epl-cache-from-xml");
+            var on = Read("<cache enabled=\"true\" directory=\"" + directory + "\"/>");
+            ClassicAssert.IsTrue(on.Compiler.Cache.Enabled);
+            ClassicAssert.AreEqual(directory, on.Compiler.Cache.Directory);
+
+            var unmentioned = Read("<bytecode attach-epl=\"true\"/>");
+            var code = new Configuration(container);
+            ClassicAssert.IsFalse(unmentioned.Compiler.Cache.Enabled);
+            ClassicAssert.IsNull(unmentioned.Compiler.Cache.Directory);
+            ClassicAssert.AreEqual(code.Compiler.Cache.Enabled, unmentioned.Compiler.Cache.Enabled);
+            ClassicAssert.AreEqual(code.Compiler.Cache.Directory, unmentioned.Compiler.Cache.Directory);
+        }
+
+        [Test]
         public void TestConfigurationDefaults()
         {
             var config = new Configuration(container);

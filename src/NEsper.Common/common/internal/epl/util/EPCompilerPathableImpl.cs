@@ -54,9 +54,12 @@ namespace com.espertech.esper.common.@internal.epl.util
             EventTypeRepositoryImpl eventTypePreconfigured,
             VariableRepositoryPreconfigured variablePreconfigured,
             IReadOnlyList<CompiledAssembly> compiledAssemblies,
-            IReadOnlyList<ModuleLoadContext> loadContexts)
+            IReadOnlyList<ModuleLoadContext> loadContexts,
+            IReadOnlyDictionary<string, IReadOnlyList<CompiledAssembly>> deploymentAssemblies = null)
         {
             CompiledAssemblies = compiledAssemblies ?? Array.Empty<CompiledAssembly>();
+            DeploymentAssemblies = deploymentAssemblies ??
+                                   new Dictionary<string, IReadOnlyList<CompiledAssembly>>();
             LoadContexts = loadContexts ?? Array.Empty<ModuleLoadContext>();
             VariablePathRegistry = variablePathRegistry;
             EventTypePathRegistry = eventTypePathRegistry;
@@ -98,6 +101,14 @@ namespace com.espertech.esper.common.@internal.epl.util
         /// the path reference these.  Empty for a path-cache entry, whose compiled module is itself on the path.
         /// </summary>
         public IReadOnlyList<CompiledAssembly> CompiledAssemblies { get; } = Array.Empty<CompiledAssembly>();
+
+        /// <summary>
+        /// The compiled assemblies behind the path, by the deployment id that the path registries tag each object
+        /// with: for a runtime path, each deployment's.  A compile against the path records the deployments it uses
+        /// in its dependency record.  Empty for a path-cache entry.
+        /// </summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<CompiledAssembly>> DeploymentAssemblies { get; } =
+            new Dictionary<string, IReadOnlyList<CompiledAssembly>>();
 
         /// <summary>
         /// The load contexts that the path's types and classes were loaded from: for a runtime path, its deployments'

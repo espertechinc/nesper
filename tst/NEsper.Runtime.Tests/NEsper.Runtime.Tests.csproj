@@ -37,6 +37,12 @@
                           ReferenceOutputAssembly="false" OutputItemType="None" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- copied to the output, where tests also start it as another process -->
+        <ProjectReference Include="..\NEsper.Support.CompileCacheProbe\NEsper.Support.CompileCacheProbe.csproj" />
+        <None Include="compiler\resources\module-format-v1.epc" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <ItemGroup Condition="'$(NetFramework)'=='true'">
         <Compile Remove="RunInApplicationDomainAttribute.cs" />
     </ItemGroup>

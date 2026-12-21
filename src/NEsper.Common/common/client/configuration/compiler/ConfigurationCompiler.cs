@@ -136,6 +136,13 @@ namespace com.espertech.esper.common.client.configuration.compiler
         public ConfigurationCompilerLanguage Language { get; set; }
 
         /// <summary>
+        ///     Returns the compile cache settings.  The cache is off by default.  This is a NEsper addition; Java
+        ///     Esper has no compile cache.
+        /// </summary>
+        /// <value>compile cache settings</value>
+        public ConfigurationCompilerCache Cache { get; set; }
+
+        /// <summary>
         ///     Adds a plug-in aggregation function given a EPL function name and an aggregation forge class name.
         ///     <para />
         ///     The same function name cannot be added twice.
@@ -579,6 +586,7 @@ namespace com.espertech.esper.common.client.configuration.compiler
             Scripts = new ConfigurationCompilerScripts();
             Language = new ConfigurationCompilerLanguage();
             Serde = new ConfigurationCompilerSerde();
+            Cache = new ConfigurationCompilerCache();
         }
     }
 } // end of namespace

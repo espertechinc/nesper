@@ -33,6 +33,15 @@ namespace com.espertech.esper.container
     public static class ContainerInitializer
     {
         /// <summary>
+        /// A marker registered beside NEsper's default <see cref="MetadataReferenceProvider" />, which provides no
+        /// references.  A container that has it was given no provider of its own, which can be checked without
+        /// resolving the provider (and so without loading the Roslyn assemblies its signature names).
+        /// </summary>
+        public sealed class DefaultMetadataReferenceProviderMarker
+        {
+        }
+
+        /// <summary>
         /// Category of the lock that every event takes for read and every deployment change takes for write.
         /// </summary>
         private const string EventProcessingLockCategory = "EventProcLock";
@@ -150,10 +159,14 @@ namespace com.espertech.esper.container
                 container.Register<MetadataReferenceResolver>(
                     _ => MetadataReferenceResolverExtensions.GetMetadataReference,
                     Lifespan.Singleton);
-            if (container.DoesNotHave<MetadataReferenceProvider>())
+            if (container.DoesNotHave<MetadataReferenceProvider>()) {
                 container.Register<MetadataReferenceProvider>(
                     _ => Array.Empty<Microsoft.CodeAnalysis.MetadataReference>,
                     Lifespan.Singleton);
+                container.Register(
+                    new DefaultMetadataReferenceProviderMarker(),
+                    Lifespan.Singleton);
+            }
 #endregion
 
             return container;

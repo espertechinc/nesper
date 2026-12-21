@@ -49,6 +49,7 @@
 					<xs:element ref="esper:stream-selection" minOccurs="0" maxOccurs="unbounded"/>
 					<xs:element ref="esper:view-resources" minOccurs="0" maxOccurs="unbounded"/>
 					<xs:element name="logging" type="esper:compiler-logging-type" minOccurs="0" maxOccurs="unbounded"/>
+					<xs:element name="cache" type="esper:compiler-cache-type" minOccurs="0" maxOccurs="unbounded"/>
 					<xs:element name="expression" type="esper:compiler-expression-type" minOccurs="0" maxOccurs="unbounded"/>
 					<xs:element name="execution" type="esper:compiler-execution-type" minOccurs="0" maxOccurs="unbounded"/>
 					<xs:element ref="esper:scripts" minOccurs="0" maxOccurs="unbounded"/>
@@ -628,6 +629,10 @@
 				<xs:element ref="esper:filter-plan" minOccurs="0"/>
 			</xs:choice>
 		</xs:sequence>
+	</xs:complexType>
+	<xs:complexType name="compiler-cache-type">
+		<xs:attribute name="enabled" type="xs:boolean" use="optional"/>
+		<xs:attribute name="directory" type="xs:string" use="optional"/>
 	</xs:complexType>
 	<xs:complexType name="runtime-logging-type">
 		<xs:sequence minOccurs="0" maxOccurs="unbounded">

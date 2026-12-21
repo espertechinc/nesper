@@ -1,6 +1,14 @@
 NEsper Changelog
 ====================
 
+Unreleased changes
+------------------
+
+	* Compiled modules carry a dependency record (EPCompiledManifest.Dependencies): the assemblies, NEsper build and path modules they were compiled against, each with a content identity. EPCompiledIOUtil writes file format version 2; version 1 files still read and deploy.
+	* Deploy checks the dependency record and refuses, with an EPDeployException, a module whose dependencies are missing or now bind to other code.
+	* Opt-in compile cache (ConfigurationCompiler.Cache): reuses an earlier compile of the same input whose recorded dependencies still match, across processes. Off by default. It can be configured in code or in the XML configuration (<cache enabled="..." directory="..."/> in the compiler section).
+	* These are NEsper additions with no Java Esper counterpart; see docs/articles/compile-cache.md.
+
 Changes in version 5.3.0
 ------------------------
 
