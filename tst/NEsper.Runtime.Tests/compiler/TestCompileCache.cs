@@ -511,6 +511,39 @@ namespace com.espertech.esper.runtime.compiler
             Assert.That(second.Compilations[0].Output, Is.EqualTo(first.Compilations[0].Output));
         }
 
+        private Configuration FromXml(string cacheElement)
+        {
+            var document = new System.Xml.XmlDocument();
+            document.LoadXml(
+                "<esper-configuration xmlns=\"http://www.espertech.com/schema/esper\"><compiler>" +
+                cacheElement +
+                "</compiler></esper-configuration>");
+            return new Configuration(Container).Configure(document);
+        }
+
+        [Test]
+        public void CacheConfiguredInXmlIsServed()
+        {
+            var xml = "<cache enabled=\"true\" directory=\"" + System.Security.SecurityElement.Escape(_cache.Path) + "\"/>";
+
+            var first = Compile(MODULE, FromXml(xml));
+            var second = Compile(MODULE, FromXml(xml));
+
+            Assert.That(AssemblyNames(second), Is.EqualTo(AssemblyNames(first)));
+            Assert.That(Run(second), Is.EqualTo(new[] { "10", "20" }));
+
+            var entries = _cache.Files.ToList();
+            var exception = Assert.Throws<EPCompileException>(
+                () => Compile(MODULE, FromXml("<cache enabled=\"true\"/>")));
+            Assert.That(exception.Message, Does.Contain("directory").IgnoreCase);
+
+            var inCode = Uncached();
+            CacheSettings(inCode).Enabled = true;
+            var codeException = Assert.Throws<EPCompileException>(() => Compile(MODULE, inCode));
+            Assert.That(exception.Message, Is.EqualTo(codeException.Message));
+            Assert.That(_cache.Files.ToList(), Is.EquivalentTo(entries));
+        }
+
         [Test]
         public void ConcurrentProcessesNeverReadPartialEntry()
         {
