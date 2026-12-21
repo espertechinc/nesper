@@ -61,6 +61,21 @@ configuration.Compiler.Cache.Directory = @"C:\MyApp\epl-cache";
 var compiled = EPCompilerProvider.Compiler.Compile(epl, new CompilerArguments(configuration));
 ```
 
+The same settings can be made in the XML configuration file, with a `cache` element in the
+`compiler` section:
+
+```xml
+<esper-configuration xmlns="http://www.espertech.com/schema/esper">
+  <compiler>
+    <cache enabled="true" directory="C:\MyApp\epl-cache"/>
+  </compiler>
+</esper-configuration>
+```
+
+Both attributes are optional. The directory is taken as written, as in code. A configuration read
+from XML behaves exactly like the same settings made in code, including the error when the cache is
+turned on without a directory. Without the `cache` element the cache is off.
+
 `ConfigurationCompilerCache` has two members:
 
 | Member | Default | Meaning |
@@ -94,6 +109,9 @@ cannot see:
 - the container supplies its own type resolver, serializer factory or metadata reference provider;
 - a runtime path is given whose runtime has configured event types or variables of its own.
 
+Fire-and-forget queries (`CompileQuery`) are never served from or stored in the cache: they always
+compile.
+
 A compile with database references configured (`Common.DatabaseReferences`) is not stored, so it
 is not served from the cache: the database metadata it may read is not part of the cache key.
 
@@ -105,11 +123,28 @@ that uses it, and any other build of NEsper misses every entry.
 
 Entries are stored as `<directory>/<key>/<record hash>.epc`. Each is a compiled module file (it can
 be read with `EPCompiledIOUtil.Read`) followed by a checksum. At most 8 entries are kept per input;
-the least recently used is removed first. The directory also holds `identities`, a memo of assembly
-content identities, so a new process does not identify NEsper's own assemblies again.
+the least recently used is removed first. The cap is per input, so the directory grows with the
+number of distinct inputs compiled with it and has no overall limit.
+
+The directory also holds `identities`, a memo of the content identity of every assembly a served
+compile checks (NEsper's own and the application's), keyed by file path, length, last-write time and
+MVID, so a new process does not identify an unchanged assembly again and a changed file is
+identified afresh.
+
+Deleting the directory, or any of its contents, is always safe: a missing entry is simply compiled
+afresh (a compile writing to the directory at that moment logs a warning and goes on). After a NEsper
+upgrade every existing entry misses, so clearing the directory then reclaims all of its space.
 
 Compiles in one process or in several processes can share one directory: entries are written to a
 temporary file and renamed into place, so no compile reads a partly written entry. A damaged or
 truncated entry is treated as a miss: it is logged as a warning that names its file, removed, and
 the module is compiled afresh. Any other failure to read or write the directory is logged and the
 compile goes on without the cache.
+
+### Speed-up
+
+A compile served from the cache typically costs about as much as reading and deploying a saved
+module file: within about 10% of it, measured on a test machine for modules of 2 and 60
+statements, where serving the compile itself took about 15 ms. A fresh compile in a new process
+costs about 1 to 2.4 seconds for the same modules. Actual figures depend on the module and the
+machine.

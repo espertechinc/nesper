@@ -84,6 +84,10 @@ namespace com.espertech.esper.common.client.configuration.compiler
                         HandleLogging(compiler, element);
                         break;
 
+                    case "cache":
+                        HandleCache(compiler, element);
+                        break;
+
                     case "stream-selection":
                         HandleStreamSelection(compiler, element);
                         break;
@@ -273,6 +277,18 @@ namespace com.espertech.esper.common.client.configuration.compiler
                         ParseRequiredBoolean(subElement, "enabled", b => compiler.Logging.IsEnableFilterPlan = b);
                         break;
                 }
+            }
+        }
+
+        private static void HandleCache(
+            ConfigurationCompiler compiler,
+            XmlElement element)
+        {
+            var cache = compiler.Cache;
+            ParseOptionalBoolean(element, "enabled", v => cache.Enabled = v);
+            var directory = DOMExtensions.GetOptionalAttribute(element, "directory");
+            if (directory != null) {
+                cache.Directory = directory;
             }
         }
 
