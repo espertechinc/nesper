@@ -4,6 +4,10 @@ using System.Linq;
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.configuration;
+using com.espertech.esper.common.client.configuration.common;
+using com.espertech.esper.common.@internal.compile.stage1.spec;
+using com.espertech.esper.common.@internal.epl.script.core;
+using com.espertech.esper.common.@internal.settings;
 using com.espertech.esper.common.@internal.support;
 using com.espertech.esper.compat;
 using com.espertech.esper.compiler.client;
@@ -43,6 +47,7 @@ namespace com.espertech.esper.runtime.compiler
             var configuration = new Configuration(Container);
             configuration.Common.AddEventType(typeof(SupportBean));
             configuration.Common.AddEventType(typeof(SupportBean_S0));
+            configuration.Common.Scripting.AddEngine(typeof(SupportStubScriptingEngine));
             return configuration;
         }
 
@@ -182,7 +187,7 @@ namespace com.espertech.esper.runtime.compiler
 
             var stale = Compile(create1, configuration);
             var deployedCompile = Compile(create2, configuration);
-            var query = Compile("select multiply(IntPrimitive, IntPrimitive) as c from SupportBean", configuration, stale);
+            var query = Compile($"select {ns1}.MyClass.Multiply(IntPrimitive, IntPrimitive) as c from SupportBean", configuration, stale);
 
             WithRuntime(
                 configuration,
@@ -256,7 +261,7 @@ namespace com.espertech.esper.runtime.compiler
         {
             var configuration = NewConfiguration();
             var ns = NamespaceGenerator.Create();
-            var prefix = named ? "module clazz;\n" : "";
+            var prefix = named ? "module clazz;\n" : "@name('clazz') ";
             var createStale = prefix + SINGLE_ROW_CLASS.Replace("%NAMESPACE%", ns).Replace("%BEHAVIOR%", "return -1;");
             var createReal = prefix + SINGLE_ROW_CLASS.Replace("%NAMESPACE%", ns).Replace("%BEHAVIOR%", "return a*b;");
             const string select = "@name('s0') select multiply(IntPrimitive, IntPrimitive) as c from SupportBean";
@@ -379,6 +384,33 @@ namespace com.espertech.esper.runtime.compiler
                         "index 'MyIndexForNW'",
                         new[] { deployedWindow.DeploymentId });
                 });
+        }
+    }
+
+    /// <summary>
+    /// A scripting engine for the default "js" dialect, so that a script compiles without a real engine.
+    /// </summary>
+    public class SupportStubScriptingEngine : ScriptingEngine
+    {
+        public string Language => "Stub";
+
+        public string LanguagePrefix => "js";
+
+        public void Initialize(
+            TypeResolver typeResolver,
+            ConfigurationCommonScripting scriptingConfiguration)
+        {
+        }
+
+        public Func<ScriptArgs, object> Compile(
+            ExpressionScriptProvided expressionScript,
+            ImportService importService)
+        {
+            return _ => 0d;
+        }
+
+        public void Verify(ExpressionScriptProvided script)
+        {
         }
     }
 }
