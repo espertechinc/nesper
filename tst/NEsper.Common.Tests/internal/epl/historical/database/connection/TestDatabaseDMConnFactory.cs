@@ -94,7 +94,7 @@ namespace com.espertech.esper.common.@internal.epl.historical.database.connectio
 
         private void TryAndCloseConnectionWithFactory(Func<DatabaseDriverConnFactory> connectionFactory)
         {
-            TryAndCloseConnection(connectionFactory.Invoke().Driver.CreateConnection());
+            TryAndCloseConnection(connectionFactory.Invoke());
         }
 
         private void TryAndCloseConnection(ConnectionFactoryDesc connectionFactoryDesc)
@@ -104,29 +104,17 @@ namespace com.espertech.esper.common.@internal.epl.historical.database.connectio
                 new StatefulDriverResolver(),
                 (DriverConnectionFactoryDesc) config.ConnectionFactoryDesc,
                 config.ConnectionSettings);
-            var connection = connectionFactory.Driver.CreateConnection();
-            TryAndCloseConnection(connection);
+            TryAndCloseConnection(connectionFactory);
         }
 
-        private void TryAndCloseConnection(DbConnection connection)
+        private void TryAndCloseConnection(DatabaseDriverConnFactory connectionFactory)
         {
+            var driver = connectionFactory.Driver;
+            var connection = driver.CreateConnection();
             using (var stmt = connection.CreateCommand())
             {
                 stmt.CommandType = CommandType.Text;
-                switch (connection.GetType().Name)
-                {
-                    case "MySqlConnection":
-                        stmt.CommandText = "select 1 from dual";
-                        break;
-
-                    case "NpgsqlConnection":
-                        stmt.CommandText = "select 1";
-                        break;
-
-                    default:
-                        throw new IllegalStateException("unrecognized driver");
-                }
-
+                stmt.CommandText = driver.ValidationQuery;
                 using (DbDataReader result = stmt.ExecuteReader())
                 {
                     ClassicAssert.IsTrue(result.Read());
