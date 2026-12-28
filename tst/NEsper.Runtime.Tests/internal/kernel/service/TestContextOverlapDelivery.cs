@@ -32,8 +32,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
     /// <para />
     /// An event is "pending" when it was matched against the filters and the statement has not processed it yet.
     /// The tests hold the sending thread at the point where it releases the read side of the filter service's
-    /// lock after the match, and send the events that change the filters from another thread. They do not
-    /// depend on timing.
+    /// lock after the match, and send the events that change the filters from another thread. What a correct
+    /// runtime delivers does not depend on timing. The one bounded wait, for a restart that the sender itself
+    /// holds back, only limits how long the test waits before it lets the sender go on.
     /// </summary>
     [TestFixture]
     [NonParallelizable]
@@ -684,19 +685,32 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
             var h = Make(
                 "create context Ctx start @now end E;\n" +
-                "@name('s0') context Ctx select Id as n from U;\n",
+                "@name('s0') context Ctx select context.id as p, Id as n from U;\n",
                 inStage,
                 prioritized);
             var first = U(1);
 
             h.SendPending("U", first, () => h.E(50));
+            var afterFirstSend = h.Partitions("s0", 1);
             h.Send("U", U(3));
+            var startedWhileFirstPending = h.Partitions("s0", 3);
             h.SendPending("U", first, () => h.E(51));
+            var afterBothSends = h.Partitions("s0", 1);
 
             Assert.Multiple(
                 () => {
-                    Assert.That(h.Partitions("s0", 1).Count, Is.EqualTo(2), "deliveries of the event sent twice");
-                    Assert.That(h.Partitions("s0", 3).Count, Is.EqualTo(1), "deliveries of the event sent once");
+                    Assert.That(afterFirstSend.Count, Is.EqualTo(1), "deliveries of the first send");
+                    Assert.That(startedWhileFirstPending.Count, Is.EqualTo(1), "deliveries of the event sent once");
+                    Assert.That(
+                        afterFirstSend,
+                        Is.EqualTo(startedWhileFirstPending),
+                        "the first send reaches the partition that started while it was pending");
+                    Assert.That(afterBothSends.Count, Is.EqualTo(2), "deliveries of the event sent twice");
+                    // partition ids are not reused after a restart
+                    Assert.That(
+                        afterBothSends.Distinct().Count(),
+                        Is.EqualTo(2),
+                        "the second send reaches the partition that started while it was pending");
                     AssertNoFailure(h);
                 });
         }
@@ -828,9 +842,13 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             h.M(11);
             h.M(12);
 
-            // Once a partition that started while the event was pending has received it, another thread restarts the
-            // inner context. It cannot finish while the sender holds that partition, so the listener does not wait.
+            // While the event is pending, partition 14 starts and the partitions that matched the event end. Once a
+            // partition that started in that time has received the event, another thread restarts the inner context.
+            // The restart cannot finish while the sender holds the context's lock, so the listener does not wait for
+            // it. The sender waits where it matches the event again for an ended partition, and the partitions that
+            // the restart made are offered the event after that.
             Thread restarter = null;
+            var restartedWhilePending = false;
             h.OnRow = row => {
                 if (restarter == null && row.N == 13 && (row.P == "13" || row.P == "14")) {
                     restarter = h.StartElsewhere(() => h.E(50));
@@ -841,20 +859,25 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 new OverlapM { Id = 13 },
                 release => {
                     if (release == 1) {
-                        h.RunElsewhere(() => h.M(14));
+                        h.RunElsewhere(
+                            () => {
+                                h.M(14);
+                                h.B(11);
+                                h.B(12);
+                            });
                     }
-                    else {
-                        restarter?.Join(TimeSpan.FromSeconds(2));
+                    else if (restarter != null && !restartedWhilePending) {
+                        restartedWhilePending = restarter.Join(TimeSpan.FromSeconds(2));
                     }
                 },
                 runElsewhere: false);
-            if (restarter != null) {
-                Assert.That(restarter.Join(Generous), Is.True, "the restart did not complete");
-            }
 
+            Assert.That(restarter, Is.Not.Null, "no partition that started while the event was pending received it");
+            Assert.That(restarter.Join(Generous), Is.True, "the restart did not complete");
+            Assert.That(restartedWhilePending, Is.True, "the restart did not complete while the event was pending");
             Assert.Multiple(
                 () => {
-                    AssertDelivered(h, 13, Names(11, 12, 13), Names(14));
+                    AssertDelivered(h, 13, Names(13), Names(14));
                     AssertNoFailure(h);
                 });
         }
