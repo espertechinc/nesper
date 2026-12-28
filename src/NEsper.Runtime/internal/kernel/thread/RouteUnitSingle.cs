@@ -49,7 +49,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.thread
         public void Run()
         {
             try {
-                _epRuntime.ProcessStatementFilterSingle(_handleCallback.AgentInstanceHandle, _handleCallback, _theEvent, _filterVersion, 0);
+                _epRuntime.ProcessStatementFilterSingle(_handleCallback.AgentInstanceHandle, _handleCallback, _theEvent, _filterVersion);
 
                 _epRuntime.Dispatch();
 
