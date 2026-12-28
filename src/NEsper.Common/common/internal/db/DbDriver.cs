@@ -44,6 +44,13 @@ namespace com.espertech.esper.common.@internal.db
         string ConnectionString { get; }
 
         /// <summary>
+        ///     Gets the validation query for this driver's database: a cheap statement that
+        ///     returns one row whose first column is 1, used to check that a connection is alive.
+        /// </summary>
+        /// <value>The validation query text.</value>
+        string ValidationQuery { get; }
+
+        /// <summary>
         ///     Creates a database driver command from a collection of fragments.
         /// </summary>
         /// <param name="sqlFragments">The SQL fragments.</param>
