@@ -30,10 +30,11 @@ namespace com.espertech.esper.common.@internal.compile.compiler
         private readonly List<PathUnit> _allPathUnits = new List<PathUnit>();
 
         /// <summary>
-        /// Returns the path objects the module uses, each as the deployment id its path registry tags it with and the
-        /// module name it was declared in; set by the compiler once the path registries are built.
+        /// Returns the path objects and pre-configured objects the module uses, in the order a deployment looks them up,
+        /// each with the deployment id its path registry tags it with (null when it has none) and without supplier
+        /// identities; set by the compiler once the path registries are built.
         /// </summary>
-        public Func<IEnumerable<Pair<string, string>>> UsedPathObjects { get; set; }
+        public Func<IEnumerable<Pair<string, EPCompiledPathObjectDependency>>> UsedPathObjects { get; set; }
 
         /// <summary>
         /// Records a type the compile resolved.

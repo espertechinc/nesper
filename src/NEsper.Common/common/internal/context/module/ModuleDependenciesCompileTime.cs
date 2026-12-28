@@ -133,6 +133,8 @@ namespace com.espertech.esper.common.@internal.context.module
 
         public ICollection<string> PublicEventTypes => publicEventTypes;
 
+        public ICollection<string> PublicVariables => publicVariables;
+
         public ICollection<NameAndModule> PathEventTypes => pathEventTypes;
 
         public ICollection<NameAndModule> PathNamedWindows => pathNamedWindows;
@@ -146,6 +148,8 @@ namespace com.espertech.esper.common.@internal.context.module
         public ICollection<NameAndModule> PathExpressions => pathExpressions;
 
         public ICollection<NameParamNumAndModule> PathScripts => pathScripts;
+
+        public ICollection<ModuleIndexMeta> PathIndexes => pathIndexes;
 
         public ICollection<NameAndModule> PathClasses => pathClasses;
 
