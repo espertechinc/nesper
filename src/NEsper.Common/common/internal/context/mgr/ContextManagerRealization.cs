@@ -13,6 +13,7 @@ using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.context;
 using com.espertech.esper.common.@internal.collection;
 using com.espertech.esper.common.@internal.context.controller.core;
+using com.espertech.esper.common.@internal.context.controller.initterm;
 using com.espertech.esper.common.@internal.context.util;
 using com.espertech.esper.common.@internal.filterspec;
 using com.espertech.esper.common.@internal.util;
@@ -117,6 +118,10 @@ namespace com.espertech.esper.common.@internal.context.mgr
                     statementDesc,
                     contextBean,
                     proxy);
+                if (originator is ContextControllerInitTermNonOverlap nonOverlap) {
+                    nonOverlap.InstallFilterFaultHandler(agentInstance, controllerPathId, optionalTriggeringEvent);
+                }
+
                 startedInstances.Add(agentInstance);
             }
 
@@ -282,12 +287,15 @@ namespace com.espertech.esper.common.@internal.context.mgr
                 AgentInstanceFilterProxy proxy = new AgentInstanceFilterProxyImpl(generator);
 
                 // start
-                AgentInstanceUtil.StartStatement(
+                var agentInstance = AgentInstanceUtil.StartStatement(
                     ContextManager.StatementContextCreate.StatementContextRuntimeServices,
                     cpid,
                     statement,
                     contextBean,
                     proxy);
+                if (ContextControllers[^1] is ContextControllerInitTermNonOverlap nonOverlap) {
+                    nonOverlap.InstallFilterFaultHandlerLate(agentInstance);
+                }
             }
         }
 
@@ -374,6 +382,12 @@ namespace com.espertech.esper.common.@internal.context.mgr
             //   T1 encounteres newer filter version, invokes filter fault handler, evaluates event against filters, passes event to statement-partition
             //
             // To avoid duplicate processing into the statement-partition, filter by comparing statement-partition filter version.
+            if (ContextControllers[^1] is ContextControllerInitTermNonOverlap { IsLeafStartingOnEvent: true } nonOverlap) {
+                // shares the record of what was served with the filter fault handlers of the partitions
+                nonOverlap.HandleContextFilterFault(theEvent, version);
+                return false;
+            }
+
             var ids = ContextManager.ContextPartitionIdService.Ids;
             foreach (var stmt in ContextManager.Statements) {
                 var agentInstances = ContextManagerUtil.GetAgentInstancesFiltered(

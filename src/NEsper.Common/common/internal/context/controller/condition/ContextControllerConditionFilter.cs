@@ -145,6 +145,25 @@ namespace com.espertech.esper.common.@internal.context.controller.condition
             }
         }
 
+        /// <summary>
+        ///     Evaluates an event against this condition only and notifies the callback when it matches.
+        ///     The caller holds the lock of the context.
+        /// </summary>
+        /// <param name="theEvent">to evaluate</param>
+        /// <param name="evaluationContext">of the create-context statement, to evaluate with</param>
+        internal void EvaluateEvent(
+            EventBean theEvent,
+            AgentInstanceContext evaluationContext)
+        {
+            if (filterHandle != null &&
+                AgentInstanceUtil.EvaluateFilterForStatement(
+                    theEvent,
+                    evaluationContext,
+                    filterHandle)) {
+                FilterMatchFound(theEvent);
+            }
+        }
+
         private void FilterMatchFound(EventBean theEvent)
         {
             // For OR-type filters we de-duplicate here by keeping the last event instance
