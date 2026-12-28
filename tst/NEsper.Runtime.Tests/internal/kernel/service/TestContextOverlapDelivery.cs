@@ -34,7 +34,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
     /// The tests hold the sending thread at the point where it releases the read side of the filter service's
     /// lock after the match, and send the events that change the filters from another thread. What a correct
     /// runtime delivers does not depend on timing. The one bounded wait, for a restart that the sender itself
-    /// holds back, only limits how long the test waits before it lets the sender go on.
+    /// can hold back, limits how long the sender waits each time before it goes on. That test also asserts that
+    /// the restart completed within one of these waits.
     /// </summary>
     [TestFixture]
     [NonParallelizable]
@@ -59,6 +60,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         public void SetUp()
         {
             SupportOverlapExceptionHandlerFactory.Reset();
+            SupportOverlapSelectHook.OnSelect = null;
         }
 
         [TearDown]
@@ -74,6 +76,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             }
 
             _harnesses.Clear();
+            SupportOverlapSelectHook.OnSelect = null;
         }
 
         [Test]
@@ -836,21 +839,24 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             var h = Make(
                 "create context Ctx context OuterCtx initiated by M as m terminated by B(Id = m.Id), " +
                 "context InnerCtx start @now end E;\n" +
-                "@name('s0') context Ctx select context.OuterCtx.m.Id as p, Id as n from M;\n",
+                "@name('s0') context Ctx select context.OuterCtx.m.Id as p, " +
+                "overlapOnSelect(context.OuterCtx.m.Id, Id) as n from M;\n",
                 inStage,
                 prioritized);
             h.M(11);
             h.M(12);
 
-            // While the event is pending, partition 14 starts and the partitions that matched the event end. Once a
-            // partition that started in that time has received the event, another thread restarts the inner context.
-            // The restart cannot finish while the sender holds the context's lock, so the listener does not wait for
-            // it. The sender waits where it matches the event again for an ended partition, and the partitions that
-            // the restart made are offered the event after that.
+            // While the event is pending, partition 14 starts and the partitions that matched the event end. When a
+            // partition that started in that time processes the event, another thread restarts the inner context.
+            // The select clause starts that thread, since it runs during the delivery; a listener runs only after
+            // the sender has finished processing the event. The restart cannot finish while the sender holds the
+            // context's lock, so the select clause does not wait for it. The sender waits where it matches the event
+            // again. The waits under the context's lock must stay well below the time that the restart waits for
+            // that lock.
             Thread restarter = null;
             var restartedWhilePending = false;
-            h.OnRow = row => {
-                if (restarter == null && row.N == 13 && (row.P == "13" || row.P == "14")) {
+            SupportOverlapSelectHook.OnSelect = (partition, id) => {
+                if (restarter == null && id == 13 && (partition == 13 || partition == 14)) {
                     restarter = h.StartElsewhere(() => h.E(50));
                 }
             };
@@ -867,7 +873,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                             });
                     }
                     else if (restarter != null && !restartedWhilePending) {
-                        restartedWhilePending = restarter.Join(TimeSpan.FromSeconds(2));
+                        restartedWhilePending = restarter.Join(TimeSpan.FromSeconds(1));
                     }
                 },
                 runElsewhere: false);
@@ -993,6 +999,10 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             bool routeThreading = false)
         {
             var configuration = new Configuration();
+            configuration.Compiler.AddPlugInSingleRowFunction(
+                "overlapOnSelect",
+                typeof(SupportOverlapSelectHook).FullName,
+                nameof(SupportOverlapSelectHook.Select));
             configuration.Common.AddEventType("M", typeof(OverlapM));
             configuration.Common.AddEventType("B", typeof(OverlapB));
             configuration.Common.AddEventType("Z", typeof(OverlapZ));
@@ -1077,7 +1087,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
             public EPRuntime Runtime { get; set; }
             public EPEventService Events { get; set; }
-            public Action<Row> OnRow { get; set; }
             public ConcurrentQueue<Exception> Failures { get; } = new ConcurrentQueue<Exception>();
             public IList<Row> Rows => _rows.ToList();
 
@@ -1116,7 +1125,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                                     Count = Get(bean, "cnt")
                                 };
                                 _rows.Enqueue(row);
-                                OnRow?.Invoke(row);
                             }
                         }));
             }
@@ -1312,6 +1320,20 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             return (
                 sender,
                 args) => Handled.Enqueue(args.Context.Exception);
+        }
+    }
+
+    /// <summary>A function for a select clause, which tells the test that a partition processes an event.</summary>
+    public static class SupportOverlapSelectHook
+    {
+        public static Action<int, int> OnSelect { get; set; }
+
+        public static int Select(
+            int partition,
+            int id)
+        {
+            OnSelect?.Invoke(partition, id);
+            return id;
         }
     }
 
