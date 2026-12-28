@@ -316,9 +316,15 @@ namespace com.espertech.esper.common.@internal.context.controller.keyed
             AgentInstanceTransferServices xfer)
         {
             var filters = keyedSvc.MgmtGetFilters(path);
-            for (var i = 0; i < KeyedFactory.KeyedSpec.Items.Length; i++) {
-                var item = KeyedFactory.KeyedSpec.Items[i];
-                filters[i].Transfer(item.FilterSpecActivatable, xfer);
+            var items = KeyedFactory.KeyedSpec.Items;
+            var inits = KeyedFactory.KeyedSpec.OptionalInit;
+            var hasInits = inits != null && inits.Length > 0;
+
+            // There is one filter entry per initiating condition when there are any, else one per partition item
+            // (see ActivateFilters). Java Esper loops over the partition items in both cases.
+            for (var i = 0; i < filters.Length; i++) {
+                var activatable = hasInits ? inits[i].FilterSpecActivatable : items[i].FilterSpecActivatable;
+                filters[i].Transfer(activatable, xfer);
             }
 
             if (KeyedFactory.KeyedSpec.OptionalTermination != null) {
