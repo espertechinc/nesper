@@ -49,8 +49,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
         private const string NESTED_CONTEXT =
             "create context Ctx " +
-            "context Outer initiated by CtxOuterEvent as m terminated by CtxOuterEndEvent(Id=m.Id), " +
-            "context Inner start CtxStartEvent as s end CtxEndEvent;\n";
+            "context CtxOuter initiated by CtxOuterEvent as m terminated by CtxOuterEndEvent(Id=m.Id), " +
+            "context CtxInner start CtxStartEvent as s end CtxEndEvent;\n";
 
         private EPRuntime _runtime;
         private EPEventService _events;
@@ -232,7 +232,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 NESTED_CONTEXT +
-                "@name('s0') context Ctx select context.Outer.m.Id as outerId, a.Id as id from pattern " +
+                "@name('s0') context Ctx select context.CtxOuter.m.Id as outerId, a.Id as id from pattern " +
                 PairPattern(TypeFor(kind)) + ";",
                 "s0")["s0"];
 
@@ -278,7 +278,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 NESTED_CONTEXT +
-                "@name('s0') context Ctx select context.Outer.m.Id as outerId, Id as id from CtxUEvent;",
+                "@name('s0') context Ctx select context.CtxOuter.m.Id as outerId, Id as id from CtxUEvent;",
                 "s0")["s0"];
 
             StartNested();
@@ -349,7 +349,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 NESTED_CONTEXT +
-                "@name('s0') context Ctx select context.Outer.m.Id as outerId, Id as id from " +
+                "@name('s0') context Ctx select context.CtxOuter.m.Id as outerId, Id as id from " +
                 TypeFor(kind) + ";",
                 "s0")["s0"];
 
@@ -397,9 +397,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 "create context Ctx " +
-                "context Outer partition by Key from CtxStartEvent, Key from CtxEndEvent, " +
+                "context CtxOuter partition by Key from CtxStartEvent, Key from CtxEndEvent, " +
                 "Key from CtxUEvent, Key from CtxZEvent, " +
-                "context Inner start CtxStartEvent end CtxEndEvent;\n" +
+                "context CtxInner start CtxStartEvent end CtxEndEvent;\n" +
                 "@name('s0') context Ctx select a.Id as id from pattern " + PairPattern("CtxUEvent") + ";",
                 "s0")["s0"];
 
@@ -510,15 +510,15 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
         private static string NestedSelect(string type)
         {
-            return "@name('s0') context Ctx select context.Outer.m.Id as outerId, " +
-                   "context.Inner.s.Id as startId, Id as id from " + type + ";";
+            return "@name('s0') context Ctx select context.CtxOuter.m.Id as outerId, " +
+                   "context.CtxInner.s.Id as startId, Id as id from " + type + ";";
         }
 
         private static string EitherPairSelect(string type)
         {
-            return "@name('s0') context Ctx select context.Outer.m.Id as outerId, coalesce(a.Id, c.Id) as id " +
+            return "@name('s0') context Ctx select context.CtxOuter.m.Id as outerId, coalesce(a.Id, c.Id) as id " +
                    "from pattern [(every a=" + type + " -> b=CtxZEvent(Id=a.Id)) or " +
-                   "(every c=CtxVEvent(G=context.Outer.m.Id) -> d=CtxWEvent(Id=c.Id))];";
+                   "(every c=CtxVEvent(G=context.CtxOuter.m.Id) -> d=CtxWEvent(Id=c.Id))];";
         }
 
         /// <summary>Two outer partitions, with the inner context started in both by one event of id 100.</summary>
