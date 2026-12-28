@@ -8,6 +8,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 
 using com.espertech.esper.common.client;
@@ -60,15 +62,35 @@ namespace com.espertech.esper.regressionlib.support.client
             }
         }
 
+        /// <summary>
+        ///     Asserts that every future returns true. All futures are awaited first, so that an exception
+        ///     returned by one of them is reported even when another returned false or did not complete.
+        /// </summary>
         public static void AssertFutures<T>(IList<IFuture<T>> futures)
         {
             try {
-                futures.ForEach(
-                    future => {
-                        Assert.That(
-                            future.GetValue(TimeSpan.FromSeconds(10)),
-                            Is.True);
-                    });
+                var outcomes = new List<object>();
+                foreach (var future in futures) {
+                    try {
+                        outcomes.Add(future.GetValue(TimeSpan.FromSeconds(10)));
+                    }
+                    catch (Exception t) {
+                        outcomes.Add(ExceptionDispatchInfo.Capture(t));
+                    }
+                }
+
+                var workerException = outcomes.OfType<Exception>().FirstOrDefault();
+                if (workerException != null) {
+                    Assert.That((object) workerException, Is.True);
+                }
+
+                foreach (var outcome in outcomes) {
+                    if (outcome is ExceptionDispatchInfo waitFailure) {
+                        waitFailure.Throw();
+                    }
+
+                    Assert.That(outcome, Is.True);
+                }
             }
             catch (Exception t) {
                 throw new EPException(t);

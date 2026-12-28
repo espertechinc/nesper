@@ -73,7 +73,7 @@ namespace com.espertech.esper.regressionlib.suite.multithread
             // execute
             var executor = Executors.NewMultiThreadedExecutor(numThreads);
             // new SupportThreadFactory(typeof(MultithreadStmtNamedWindowSubqueryAgg)).ThreadFactory)
-            var futures = new List<IFuture<bool?>>();
+            var futures = new List<IFuture<object>>();
             for (var i = 0; i < numThreads; i++) {
                 futures.Add(
                     executor.Submit(

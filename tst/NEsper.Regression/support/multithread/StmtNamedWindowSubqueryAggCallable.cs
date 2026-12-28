@@ -20,7 +20,7 @@ using com.espertech.esper.runtime.client;
 
 namespace com.espertech.esper.regressionlib.support.multithread
 {
-    public class StmtNamedWindowSubqueryAggCallable : ICallable<bool?>
+    public class StmtNamedWindowSubqueryAggCallable : ICallable<object>
     {
         private static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
         private readonly int numRepeats;
@@ -40,7 +40,7 @@ namespace com.espertech.esper.regressionlib.support.multithread
             this.targetStatement = targetStatement;
         }
 
-        public bool? Call()
+        public object Call()
         {
             try {
                 var listener = new SupportMTUpdateListener();
@@ -91,7 +91,7 @@ namespace com.espertech.esper.regressionlib.support.multithread
             }
             catch (Exception ex) {
                 Log.Error("Error in thread " + Thread.CurrentThread.ManagedThreadId, ex);
-                return false;
+                return ex;
             }
 
             return true;

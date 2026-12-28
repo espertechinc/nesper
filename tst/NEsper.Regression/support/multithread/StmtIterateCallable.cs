@@ -76,7 +76,7 @@ namespace com.espertech.esper.regressionlib.support.multithread
             }
             catch (Exception t) {
                 Log.Error("Error in thread " + Thread.CurrentThread.ManagedThreadId, t);
-                return false;
+                return t;
             }
 
             return true;

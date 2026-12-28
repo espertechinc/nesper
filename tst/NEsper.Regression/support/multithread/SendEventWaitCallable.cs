@@ -42,25 +42,36 @@ namespace com.espertech.esper.regressionlib.support.multithread
         }
 
         public void Shutdown() {
-            isShutdown = true;
+            lock (sendLock) {
+                isShutdown = true;
+            }
         }
 
         public object Call()
         {
             try {
-                while (events.MoveNext() && !isShutdown) {
+                while (events.MoveNext()) {
+                    bool isLast;
                     lock (sendLock) {
-                        Monitor.Wait(sendLock);
+                        // once shut down there is no further pulse to wait for
+                        if (!isShutdown) {
+                            Monitor.Wait(sendLock);
+                        }
+
+                        isLast = isShutdown;
                     }
 
                     ThreadLogUtil.Info("sending event");
                     var @event = events.Current;
                     runtime.EventService.SendEventBean(@event, @event.GetType().Name);
+                    if (isLast) {
+                        break;
+                    }
                 }
             }
             catch (Exception ex) {
-                Console.WriteLine("Error in thread " + threadNum, ex);
-                return false;
+                Log.Error("Error in thread " + threadNum, ex);
+                return ex;
             }
 
             return true;
