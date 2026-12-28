@@ -185,6 +185,17 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         /// <returns>identity, or null</returns>
         public string FindDeploymentIdentity(string assemblyName)
         {
+            return FindDeployment(assemblyName)?.Value;
+        }
+
+        /// <summary>
+        /// Returns the deployment whose context holds the named assembly, as its deployment id and the identity of its
+        /// compiled output, or null when no deployment holds it.  The identity is computed once per deployment.
+        /// </summary>
+        /// <param name="assemblyName">the simple name of one of the deployment's compiled assemblies</param>
+        /// <returns>deployment id and identity, or null</returns>
+        public KeyValuePair<string, string>? FindDeployment(string assemblyName)
+        {
             string deploymentId;
             EPCompiled compiled;
             lock (_contexts) {
@@ -195,7 +206,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
                 deploymentId = found.Key;
                 if (_identities.TryGetValue(deploymentId, out var known)) {
-                    return known;
+                    return new KeyValuePair<string, string>(deploymentId, known);
                 }
             }
 
@@ -206,7 +217,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 }
             }
 
-            return identity;
+            return new KeyValuePair<string, string>(deploymentId, identity);
         }
 
         /// <summary>

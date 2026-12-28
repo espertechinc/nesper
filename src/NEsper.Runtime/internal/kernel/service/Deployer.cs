@@ -129,7 +129,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			var services = epRuntime.ServicesContext;
 
 			// refuse a module compiled against other code before any of its generated code runs
-			DeployerDependencyCheck.Check(-1, compiled, loadContext, services.DeploymentLoadContexts);
+			DeployerDependencyCheck.Check(-1, compiled, loadContext, Array.Empty<string>(), services);
 
 			var deploymentTypeResolver = DeployerHelperResolver.GetTypeResolver(-1, deploymentTypeResolverOption, services);
 			var moduleProvider = ModuleProviderUtil.Analyze(
