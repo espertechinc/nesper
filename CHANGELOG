@@ -8,6 +8,7 @@ Unreleased changes
 	* Deploy checks the dependency record and refuses, with an EPDeployException, a module whose dependencies are missing or now bind to other code.
 	* Opt-in compile cache (ConfigurationCompiler.Cache): reuses an earlier compile of the same input whose recorded dependencies still match, across processes. Off by default. It can be configured in code or in the XML configuration (<cache enabled="..." directory="..."/> in the compiler section).
 	* These are NEsper additions with no Java Esper counterpart; see docs/articles/compile-cache.md.
+	* SystemTimerFactory works on operating systems other than Windows, where creating a timer used to throw: its 10 ms base tick comes from a background thread there. On Windows it still uses the multimedia timer.
 
 Changes in version 5.3.0
 ------------------------

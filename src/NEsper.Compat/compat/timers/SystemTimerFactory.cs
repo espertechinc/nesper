@@ -15,11 +15,16 @@ using com.espertech.esper.compat.threading.locks;
 namespace com.espertech.esper.compat.timers
 {
     /// <summary>
-    /// Implementation of the timer factory that uses the system timer.
+    /// Implementation of the timer factory that uses the system timer.  All timers of a
+    /// factory are driven by one base timer that ticks every 10 milliseconds: the multimedia
+    /// timer (<see cref="HighResolutionTimer"/>) on Windows, and a background thread
+    /// (<see cref="ThreadTimer"/>) on every other operating system.
     /// </summary>
 
     public class SystemTimerFactory : ITimerFactory
     {
+        private const int BaseIntervalInMillis = 10;
+
         private readonly LinkedList<InternalTimer> _timerCallbackList = new LinkedList<InternalTimer>();
         private readonly object _baseTimerLock = new object();
         private ITimer _baseTimer;
@@ -100,7 +105,9 @@ namespace com.espertech.esper.compat.timers
             lock (_baseTimerLock)
             {
                 if (_baseTimer == null) {
-                    _baseTimer = new HighResolutionTimer(OnTimerEvent, null, 0, 10);
+                    _baseTimer = OperatingSystem.IsWindows()
+                        ? (ITimer) new HighResolutionTimer(OnTimerEvent, null, 0, BaseIntervalInMillis)
+                        : new ThreadTimer(OnTimerEvent, null, BaseIntervalInMillis);
                 }
             }
         }
