@@ -604,6 +604,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
 			for (var i = 0; i < entryCount; i++) {
 				var handleCallback = (EPStatementHandleCallbackFilter) matchArray[i];
+				if (handleCallback == null) {
+					// processed together with an earlier match
+					continue;
+				}
+
 				var handle = handleCallback.AgentInstanceHandle;
 
 				// Self-joins require that the internal dispatch happens after all streams are evaluated.
@@ -624,6 +629,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 						stmtCallbacks.Put(handle, q);
 					}
 
+					continue;
+				}
+
+				if (handle.IsProcessMatchesTogether &&
+				    ProcessMatchesTogether(handle, matchArray, i, entryCount, theEvent, version)) {
 					continue;
 				}
 
@@ -674,6 +684,65 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			}
 
 			stmtCallbacks.Clear();
+		}
+
+		/// <summary>
+		/// Processes all matches of one event for an overlapping context at the place of the first one.
+		/// <para />
+		/// This differs from Esper for Java on purpose. There the start and the ends that one event causes are
+		/// processed separately, and the event is evaluated again after each change to the context's filters, so
+		/// that one event can start many partitions. Here the matches are fixed before any partition starts or
+		/// ends, so that the event starts one partition and ends those that it matches, and never the one that it
+		/// starts. A statement of a partition that ends may therefore not receive the event that ends it, when the
+		/// statement was matched after the context's first match.
+		/// </summary>
+		/// <param name="handle">handle of the context's own statement</param>
+		/// <param name="matchArray">matches of the event; the later ones for the handle are set to null</param>
+		/// <param name="first">index of the first match for the handle</param>
+		/// <param name="entryCount">number of matches</param>
+		/// <param name="theEvent">event to process</param>
+		/// <param name="version">filter version</param>
+		/// <returns>false, with nothing processed, when there is one match only</returns>
+		private bool ProcessMatchesTogether(
+			EPStatementAgentInstanceHandle handle,
+			object[] matchArray,
+			int first,
+			int entryCount,
+			EventBean theEvent,
+			long version)
+		{
+			ArrayDeque<FilterHandleCallback> callbacks = null;
+			for (var i = first + 1; i < entryCount; i++) {
+				var later = (EPStatementHandleCallbackFilter) matchArray[i];
+				if (later == null || !ReferenceEquals(later.AgentInstanceHandle, handle)) {
+					continue;
+				}
+
+				if (callbacks == null) {
+					callbacks = new ArrayDeque<FilterHandleCallback>(4);
+					callbacks.Add(((EPStatementHandleCallbackFilter) matchArray[first]).FilterCallback);
+				}
+
+				callbacks.Add(later.FilterCallback);
+				matchArray[i] = null;
+			}
+
+			if (callbacks == null) {
+				return false;
+			}
+
+			if (handle.StatementHandle.MetricsHandle.IsEnabled) {
+				var metrics = ProcessStatementFilterMultipleWithMetrics(handle, callbacks, theEvent, version, callbacks.Count);
+				_services.MetricReportingService.AccountTime(handle.StatementHandle.MetricsHandle, metrics, callbacks.Count);
+			}
+			else if (_routeThreading) {
+				_services.ThreadingService.SubmitRoute(new RouteUnitMultiple(this, callbacks, theEvent, handle, version));
+			}
+			else {
+				ProcessStatementFilterMultiple(handle, callbacks, theEvent, version);
+			}
+
+			return true;
 		}
 
 		// The lambda is here, and not in ProcessMatches, because its closure would be allocated there for every
@@ -730,6 +799,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				InstrumentationHelper.Get().QEventCP(theEvent, handle, _services.SchedulingService.Time);
 			}
 
+			var isReportingException = false;
 			handle.StatementAgentInstanceLock.EnterWriteLock();
 			try {
 				if (handle.HasVariables) {
@@ -753,7 +823,22 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				else {
 					if (callbackList is ICollection<FilterHandleCallback>) {
 						var callbacks = (ICollection<FilterHandleCallback>) callbackList;
-						handle.MultiMatchHandler.Handle(callbacks, theEvent);
+						if (handle.IsProcessMatchesTogether) {
+							// a partition that fails to start or end must not keep the others from ending
+							foreach (var callback in callbacks) {
+								try {
+									callback.MatchFound(theEvent, callbacks);
+								}
+								catch (Exception ex) {
+									isReportingException = true;
+									_services.ExceptionHandlingService.HandleException(ex, handle, ExceptionHandlerExceptionType.PROCESS, theEvent);
+									isReportingException = false;
+								}
+							}
+						}
+						else {
+							handle.MultiMatchHandler.Handle(callbacks, theEvent);
+						}
 					}
 					else {
 						var single = (FilterHandleCallback) callbackList;
@@ -764,7 +849,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 					handle.InternalDispatch();
 				}
 			}
-			catch (Exception ex) {
+			catch (Exception ex) when (!isReportingException) {
 				_services.ExceptionHandlingService.HandleException(ex, handle, ExceptionHandlerExceptionType.PROCESS, theEvent);
 			}
 			finally {
@@ -951,7 +1036,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				var handleCallback = (EPStatementHandleCallbackFilter) filterHandle;
 				var handle = handleCallback.AgentInstanceHandle;
 
-				if (matches.Count > 1 && (handle.IsCanSelfJoin || _isPrioritized)) {
+				if (matches.Count > 1 && (handle.IsCanSelfJoin || handle.IsProcessMatchesTogether || _isPrioritized)) {
 					if (stmtCallbacks == null) {
 						if (_isPrioritized) {
 							stmtCallbacks = new SortedDictionary<EPStatementAgentInstanceHandle, object>(EPStatementAgentInstanceHandleComparer.INSTANCE);

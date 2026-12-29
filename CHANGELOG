@@ -12,6 +12,7 @@ Unreleased changes
 	* Fixed: a stateless statement in a context could lose an event that another thread sent while its partition was starting, from an event stream (with a NullReferenceException) and from a named window (without an exception). Such an event now waits until the partition has started. This guard is a deliberate difference from Java Esper.
 	* Fixed: with several threads sending events, a stateless statement with "order by" or with a contained-event selection of two or more levels could lose events or output wrong rows, also in a context partition that has long been running.
 	* Fixed: a stateless statement in a context that reads a table could fail with a NullReferenceException while its partition was starting or ending.
+	* Overlapping contexts (initiated by ... terminated by): an event that matches the start condition and the end conditions of running partitions starts one partition and ends each of those it matches, also without prioritized execution, where it could start many and leave the old ones running. This differs from Java Esper on purpose. When one event matches several conditions of a context, a statement of a partition that ends may no longer receive the event that ends it.
 
 Changes in version 5.3.0
 ------------------------
