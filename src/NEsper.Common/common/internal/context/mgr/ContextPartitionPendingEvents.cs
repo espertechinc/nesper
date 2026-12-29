@@ -25,8 +25,9 @@ namespace com.espertech.esper.common.@internal.context.mgr
     ///     Delivers events that are pending while the partitions of a context change. An event is pending for a statement
     ///     in a partition once it has matched there and until the statement processes it.
     ///     <para />
-    ///     The controller path and the key of a partition together are its "place". There is at most one running
-    ///     partition at a place, and a partition that starts again for the same key is at the same place.
+    ///     The controller path and the key of a partition together are its "place". A partition that starts again for
+    ///     the same key is at the same place. Normally one partition runs at a place; when there are several that are
+    ///     new to an event, the event goes to the newest.
     /// </summary>
     public class ContextPartitionPendingEvents
     {
