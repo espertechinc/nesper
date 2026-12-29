@@ -38,6 +38,11 @@ namespace com.espertech.esper.common.@internal.context.mgr
         private readonly ConditionalWeakTable<EventBean, EventRecord> _records =
             new ConditionalWeakTable<EventBean, EventRecord>();
 
+        // The partitions that an event started, also when it met no filter fault: such a partition can have ended
+        // before the fault. Read only when a record is created for the event. Used only under the lock of the context.
+        private readonly ConditionalWeakTable<EventBean, PartitionOrigin> _startedBy =
+            new ConditionalWeakTable<EventBean, PartitionOrigin>();
+
         public ContextPartitionPendingEvents(
             ContextManagerRealization realization,
             ContextControllerWPendingEvents controller)
@@ -84,11 +89,23 @@ namespace com.espertech.esper.common.@internal.context.mgr
             EventBean startEvent)
         {
             var place = (controllerPath, _controller.GetPendingEventKey(partitionKey));
-            if (startEvent != null && _records.TryGetValue(startEvent, out var record)) {
-                record.Started.Add(place);
+            var origin = new PartitionOrigin(place, startEvent);
+            if (startEvent == null) {
+                return origin;
             }
 
-            return new PartitionOrigin(place, startEvent);
+            if (_records.TryGetValue(startEvent, out var record)) {
+                record.Started.Add(place);
+            }
+            else if (_startedBy.TryGetValue(startEvent, out var first)) {
+                origin.NextOfEvent = first.NextOfEvent;
+                first.NextOfEvent = origin;
+            }
+            else {
+                _startedBy.Add(startEvent, origin);
+            }
+
+            return origin;
         }
 
         /// <summary>
@@ -134,7 +151,7 @@ namespace com.espertech.esper.common.@internal.context.mgr
             EventBean theEvent,
             long version)
         {
-            var record = _records.GetOrCreateValue(theEvent);
+            var record = GetOrCreateRecord(theEvent);
             var evaluationContext = new EvaluationContext(AgentInstanceContextCreate);
 
             // find the targets first, since a listener can start partitions
@@ -172,6 +189,28 @@ namespace com.espertech.esper.common.@internal.context.mgr
             }
         }
 
+        // Returns the record of an event that met a filter fault. A new record takes over the places at which the event
+        // already started a partition. The caller holds the lock of the context.
+        private EventRecord GetOrCreateRecord(EventBean theEvent)
+        {
+            if (_records.TryGetValue(theEvent, out var record)) {
+                return record;
+            }
+
+            record = new EventRecord();
+            if (_startedBy.TryGetValue(theEvent, out var first)) {
+                for (var origin = first; origin != null; origin = origin.NextOfEvent) {
+                    record.Started.Add(origin.Place);
+                }
+
+                // from now on the record notes the starts
+                _startedBy.Remove(theEvent);
+            }
+
+            _records.Add(theEvent, record);
+            return record;
+        }
+
         // Hands an event to the statement of an ended partition in the partition that now runs at the same place. The
         // caller holds the lock of the context and no partition lock. Returns true if the statement has had the event
         // at the place.
@@ -183,7 +222,7 @@ namespace com.espertech.esper.common.@internal.context.mgr
         {
             var place = ended.Origin.Place;
             var statementId = ended.Handle.StatementId;
-            var record = _records.GetOrCreateValue(theEvent);
+            var record = GetOrCreateRecord(theEvent);
             if (record.Started.Contains(place)) {
                 return true;
             }
@@ -365,6 +404,11 @@ namespace com.espertech.esper.common.@internal.context.mgr
             public (IntSeqKey, object) Place { get; }
 
             public EventBean StartEvent { get; }
+
+            /// <summary>
+            ///     Another partition that the same event started, or null. Used only under the lock of the context.
+            /// </summary>
+            public PartitionOrigin NextOfEvent { get; set; }
         }
 
         /// <summary>
