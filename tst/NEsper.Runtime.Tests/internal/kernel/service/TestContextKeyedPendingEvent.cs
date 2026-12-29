@@ -14,6 +14,7 @@ using System.Threading;
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.configuration;
+using com.espertech.esper.common.client.context;
 using com.espertech.esper.common.client.hook.exception;
 using com.espertech.esper.compat.threading.locks;
 using com.espertech.esper.compiler.client;
@@ -477,6 +478,53 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             harness.SendPending(Make(X, "a", 1), () => harness.Send(Make(B, "a", 50)));
 
             AssertRows(harness, "s0", new[] { "id", "startId" }, "1/200");
+        }
+
+        [TestCaseSource(nameof(FourModes))]
+        public void PendingEventIsDeliveredOnceInEachPartitionWhenOneHasJustStarted(
+            bool inStage,
+            bool prioritized)
+        {
+            var harness = Deploy(
+                inStage,
+                prioritized,
+                Context(Alone(Form.Distinct, new[] { X })),
+                true,
+                DistinctPattern(X));
+            harness.Send(Make(M, "a", 100));
+            harness.Clear();
+
+            // the event is sent from another thread while the partition of key b is being announced
+            var announced = false;
+            Exception failure = null;
+            harness.OnNextAllocation(
+                () => {
+                    announced = true;
+                    failure = Harness.RunOnOtherThread(
+                        () => harness.SendPending(Make(X, "a", 1), () => SendChanges(harness, 1)));
+                });
+            harness.Send(Make(M, "b", 200));
+            Assert.That(announced, Is.True, "the new partition was not announced");
+            Assert.That(failure, Is.Null, "the send made while the partition was announced");
+
+            harness.Send(Make(Z, "a", 1));
+
+            AssertRows(harness, "s0", new[] { "id", "startId" }, "1/100", "1/200");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PendingEventIsDeliveredOnceInEachPartitionOfAStatementAddedLate(bool prioritized)
+        {
+            var harness = Deploy(false, prioritized, "@public " + Context(Alone(Form.Distinct, new[] { X })));
+            harness.Send(Make(M, "a", 100));
+            harness.Send(Make(M, "b", 200));
+            harness.DeployLater("@name('s0') " + DistinctPattern(X) + ";\n");
+
+            harness.SendPending(Make(X, "a", 1), () => SendChanges(harness, 1));
+            harness.Send(Make(Z, "a", 1));
+
+            AssertRows(harness, "s0", new[] { "id", "startId" }, "1/100", "1/200");
         }
 
         // ------------------------------------------------------------------------------------------------------------
@@ -988,13 +1036,19 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Alone(Form.Distinct, new[] { type })),
-                "context Ctx select a.Id as id, context.m.Id as startId from pattern [" +
-                "(every a=" + type + " -> b=PendingZ(Id=a.Id)) or " +
-                "(every c=PendingV(K=context.m.K) -> d=PendingW(Id=c.Id))]");
+                DistinctPattern(type));
             harness.Send(Make(M, "a", 100));
             harness.Send(Make(M, "b", 200));
             harness.Clear();
             return harness;
+        }
+
+        // a V event adds a filter only in the partition of its key
+        private static string DistinctPattern(string type)
+        {
+            return "context Ctx select a.Id as id, context.m.Id as startId from pattern [" +
+                   "(every a=" + type + " -> b=PendingZ(Id=a.Id)) or " +
+                   "(every c=PendingV(K=context.m.K) -> d=PendingW(Id=c.Id))]";
         }
 
         // 0 changes the partition of key a, 1 that of key b, ALL both
@@ -1176,6 +1230,16 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             string context,
             params string[] statements)
         {
+            return Deploy(inStage, prioritized, context, false, statements);
+        }
+
+        private Harness Deploy(
+            bool inStage,
+            bool prioritized,
+            string context,
+            bool watchAllocations,
+            params string[] statements)
+        {
             var harness = new Harness(prioritized);
             _harnesses.Add(harness);
 
@@ -1184,7 +1248,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 module += "@name('s" + i + "') " + statements[i] + ";\n";
             }
 
-            harness.Deploy(module, inStage);
+            harness.Deploy(module, inStage, watchAllocations);
             return harness;
         }
 
@@ -1217,6 +1281,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 new ConcurrentDictionary<string, ConcurrentQueue<EventBean>>();
             private readonly FilterReadHook _hook = new FilterReadHook();
             private readonly EPRuntime _runtime;
+            private readonly AllocationListener _allocations = new AllocationListener();
             private EPEventService _events;
 
             public Harness(bool prioritized)
@@ -1244,10 +1309,46 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
             public void Deploy(
                 string module,
-                bool inStage)
+                bool inStage,
+                bool watchAllocations)
             {
                 var compiled = EPCompilerProvider.Compiler.Compile(module, new CompilerArguments(_configuration));
                 var deployment = _runtime.DeploymentService.Deploy(compiled);
+                Listen(deployment);
+                if (watchAllocations) {
+                    // registered with the context before the deployment can be moved to a stage
+                    _runtime.ContextPartitionService.AddContextPartitionStateListener(
+                        deployment.DeploymentId,
+                        "Ctx",
+                        _allocations);
+                }
+
+                _events = _runtime.EventService;
+                if (inStage) {
+                    // moved before any partition starts
+                    var stage = _runtime.StageService.GetStage("pending-stage");
+                    stage.Stage(new List<string> { deployment.DeploymentId });
+                    _events = stage.EventService;
+                }
+            }
+
+            /// <summary>Deploys statements that use what the first deployment made public, into the runtime.</summary>
+            public void DeployLater(string module)
+            {
+                var arguments = new CompilerArguments(_configuration);
+                arguments.Path.Add(_runtime.RuntimePath);
+                var compiled = EPCompilerProvider.Compiler.Compile(module, arguments);
+                Listen(_runtime.DeploymentService.Deploy(compiled));
+            }
+
+            /// <summary>Runs the action once, on the sending thread, when the next context partition is announced.</summary>
+            public void OnNextAllocation(Action action)
+            {
+                _allocations.Next = action;
+            }
+
+            private void Listen(EPDeployment deployment)
+            {
                 foreach (var statement in deployment.Statements) {
                     var queue = _outputs.GetOrAdd(statement.Name, _ => new ConcurrentQueue<EventBean>());
                     statement.AddListener(
@@ -1259,14 +1360,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                                     queue.Enqueue(bean);
                                 }
                             }));
-                }
-
-                _events = _runtime.EventService;
-                if (inStage) {
-                    // moved before any partition starts
-                    var stage = _runtime.StageService.GetStage("pending-stage");
-                    stage.Stage(new List<string> { deployment.DeploymentId });
-                    _events = stage.EventService;
                 }
             }
 
@@ -1288,25 +1381,32 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 _hook.Arm(
                     () => {
                         ran = true;
-                        var other = new Thread(
-                            () => {
-                                try {
-                                    whilePending();
-                                }
-                                catch (Exception ex) {
-                                    failure = ex;
-                                }
-                            }) { IsBackground = true };
-                        other.Start();
-                        if (!other.Join(Generous)) {
-                            failure = new TimeoutException("the sends made while the event was pending did not finish");
-                        }
+                        failure = RunOnOtherThread(whilePending);
                     });
 
                 Send(theEvent);
 
                 Assert.That(ran, Is.True, "the event was not held after it was matched");
                 Assert.That(failure, Is.Null, "the sends made while the event was pending");
+            }
+
+            /// <summary>Runs the action on a new thread, waits for it, and returns what went wrong, if anything.</summary>
+            public static Exception RunOnOtherThread(Action action)
+            {
+                Exception failure = null;
+                var other = new Thread(
+                    () => {
+                        try {
+                            action();
+                        }
+                        catch (Exception ex) {
+                            failure = ex;
+                        }
+                    }) { IsBackground = true };
+                other.Start();
+                return other.Join(Generous)
+                    ? failure
+                    : new TimeoutException("the sends made on the other thread did not finish");
             }
 
             public void StartOuter(params int[] ids)
@@ -1363,6 +1463,40 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 catch (Exception ex) {
                     TestContext.Out.WriteLine("destroy failed: " + ex);
                 }
+            }
+        }
+
+        private sealed class AllocationListener : ContextPartitionStateListener
+        {
+            private Action _next;
+
+            public Action Next {
+                set => Volatile.Write(ref _next, value);
+            }
+
+            public void OnContextPartitionAllocated(ContextStateEventContextPartitionAllocated @event)
+            {
+                Interlocked.Exchange(ref _next, null)?.Invoke();
+            }
+
+            public void OnContextActivated(ContextStateEventContextActivated @event)
+            {
+            }
+
+            public void OnContextDeactivated(ContextStateEventContextDeactivated @event)
+            {
+            }
+
+            public void OnContextStatementAdded(ContextStateEventContextStatementAdded @event)
+            {
+            }
+
+            public void OnContextStatementRemoved(ContextStateEventContextStatementRemoved @event)
+            {
+            }
+
+            public void OnContextPartitionDeallocated(ContextStateEventContextPartitionDeallocated @event)
+            {
             }
         }
 
