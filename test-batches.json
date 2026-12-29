@@ -98,7 +98,7 @@
     },
     {
       "name": "Multithread",
-      "filter": "TestMultithreaded",
+      "filter": "TestSuiteMultithread",
       "enabled": true,
       "timeout": 300000,
       "requiresDatabase": true,

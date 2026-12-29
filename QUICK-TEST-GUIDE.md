@@ -56,7 +56,7 @@ The rest of this guide covers the batch system, which runs parts of the regressi
 |-------|-------|-----------|-------|
 | Client | 253 | ~2.5 min | Quick validation tests |
 | EPL-Database | 55 | ~20 sec | Database integration |
-| Multithread | 1 | ~3 sec | Timing-sensitive |
+| Multithread | 55 | ~2 min | Timing-sensitive, needs PostgreSQL |
 | EPL-FromClause | 56 | ~20 sec | Method tests |
 | EPL-Dataflow | 64 | ~40 sec | Has 1 intermittent failure |
 | Context | ~200 | ~3 min | Context tests |
