@@ -108,6 +108,11 @@ namespace com.espertech.esper.common.@internal.context.mgr
 
             // handle leaf creation
             var origin = PendingEvents?.PartitionStarting(controllerPathId, partitionKey, optionalTriggeringEvent);
+            Action<AgentInstanceContext> installHandler = null;
+            if (PendingEvents != null) {
+                installHandler = aiContext => PendingEvents.InstallFilterFaultHandler(aiContext, origin);
+            }
+
             IList<AgentInstance> startedInstances = new List<AgentInstance>(2);
             foreach (var statementEntry in ContextManager.Statements) {
                 var statementDesc = statementEntry.Value;
@@ -127,8 +132,8 @@ namespace com.espertech.esper.common.@internal.context.mgr
                     assignedContextId,
                     statementDesc,
                     contextBean,
-                    proxy);
-                PendingEvents?.InstallFilterFaultHandler(agentInstance, origin);
+                    proxy,
+                    installHandler);
                 startedInstances.Add(agentInstance);
             }
 
@@ -272,6 +277,11 @@ namespace com.espertech.esper.common.@internal.context.mgr
 
         public void StartLateStatement(ContextControllerStatementDesc statement)
         {
+            Action<AgentInstanceContext> installHandler = null;
+            if (PendingEvents != null) {
+                installHandler = PendingEvents.InstallFilterFaultHandlerLate;
+            }
+
             var ids = ContextManager.ContextPartitionIdService.Ids;
             foreach (var cpid in ids) {
                 var partitionKeys = ContextManager.ContextPartitionIdService.GetPartitionKeys(cpid);
@@ -294,13 +304,13 @@ namespace com.espertech.esper.common.@internal.context.mgr
                 AgentInstanceFilterProxy proxy = new AgentInstanceFilterProxyImpl(generator);
 
                 // start
-                var agentInstance = AgentInstanceUtil.StartStatement(
+                AgentInstanceUtil.StartStatement(
                     ContextManager.StatementContextCreate.StatementContextRuntimeServices,
                     cpid,
                     statement,
                     contextBean,
-                    proxy);
-                PendingEvents?.InstallFilterFaultHandlerLate(agentInstance);
+                    proxy,
+                    installHandler);
             }
         }
 

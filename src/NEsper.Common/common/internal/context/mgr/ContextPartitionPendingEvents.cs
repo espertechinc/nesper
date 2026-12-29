@@ -92,30 +92,32 @@ namespace com.espertech.esper.common.@internal.context.mgr
         }
 
         /// <summary>
-        ///     Installs the filter fault handler for a statement of a partition that is starting.
+        ///     Installs the filter fault handler for a statement of a partition that is starting. This must come before
+        ///     the statement adds its first filter: a stale event that finds no handler is evaluated by statement, which
+        ///     reaches the other partitions a second time.
         /// </summary>
-        /// <param name="agentInstance">statement in the partition</param>
+        /// <param name="agentInstanceContext">statement in the partition, not started yet</param>
         /// <param name="origin">of the partition</param>
         internal void InstallFilterFaultHandler(
-            AgentInstance agentInstance,
+            AgentInstanceContext agentInstanceContext,
             PartitionOrigin origin)
         {
-            var agentInstanceContext = agentInstance.AgentInstanceContext;
             agentInstanceContext.EpStatementAgentInstanceHandle.FilterFaultHandler =
                 new PendingEventFilterFaultHandler(this, agentInstanceContext, origin);
         }
 
         /// <summary>
-        ///     Installs the filter fault handler for a statement that is added while the partition is running.
+        ///     Installs the filter fault handler for a statement that is added while the partition is running,
+        ///     also before the statement adds its first filter. The other statements of the partition know its origin.
         /// </summary>
-        /// <param name="agentInstance">statement in the partition</param>
-        internal void InstallFilterFaultHandlerLate(AgentInstance agentInstance)
+        /// <param name="agentInstanceContext">statement in the partition, not started yet</param>
+        internal void InstallFilterFaultHandlerLate(AgentInstanceContext agentInstanceContext)
         {
-            var cpid = agentInstance.AgentInstanceContext.AgentInstanceId;
+            var cpid = agentInstanceContext.AgentInstanceId;
             foreach (var statement in _realization.ContextManager.Statements.Values) {
                 var handler = GetHandler(statement, cpid);
                 if (handler != null) {
-                    InstallFilterFaultHandler(agentInstance, handler.Origin);
+                    InstallFilterFaultHandler(agentInstanceContext, handler.Origin);
                     return;
                 }
             }
