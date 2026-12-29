@@ -829,10 +829,10 @@ namespace com.espertech.esper.compiler.@internal.util
 		}
 
 		/// <summary>
-		/// Returns the path objects a module uses, each as the deployment id its path registry tags it with and the
-		/// module name it was declared in.
+		/// Returns the path objects and pre-configured objects a module uses, in the order that resolving a
+		/// deployment's dependencies looks them up, each with the deployment id its path registry tags it with, or null.
 		/// </summary>
-		private static IEnumerable<Pair<string, string>> UsedPathObjects(
+		private static IEnumerable<Pair<string, EPCompiledPathObjectDependency>> UsedPathObjects(
 			ModuleDependenciesCompileTime dependencies,
 			PathRegistry<string, EventType> pathEventTypes,
 			PathRegistry<string, NamedWindowMetaData> pathNamedWindows,
@@ -843,36 +843,81 @@ namespace com.espertech.esper.compiler.@internal.util
 			PathRegistry<NameAndParamNum, ExpressionScriptProvided> pathScript,
 			PathRegistry<string, ClassProvided> pathClassProvided)
 		{
-			var result = new List<Pair<string, string>>();
+			var result = new List<Pair<string, EPCompiledPathObjectDependency>>();
+
+			void Add(
+				string deploymentId,
+				EPCompiledPathObjectKind kind,
+				string name,
+				string moduleName,
+				int parameterCount = 0,
+				EPCompiledPathObjectKind? infraKind = null,
+				string infraName = null,
+				string infraModuleName = null)
+			{
+				result.Add(
+					new Pair<string, EPCompiledPathObjectDependency>(
+						deploymentId,
+						new EPCompiledPathObjectDependency(
+							kind,
+							name,
+							moduleName,
+							parameterCount,
+							infraKind,
+							infraName,
+							infraModuleName,
+							null)));
+			}
 
 			void Collect<TE>(
+				EPCompiledPathObjectKind kind,
 				IEnumerable<NameAndModule> used,
 				PathRegistry<string, TE> registry)
 			{
 				foreach (var item in used.ToList()) {
-					var deploymentId = registry.GetDeploymentId(item.Name, item.ModuleName);
-					if (deploymentId != null) {
-						result.Add(new Pair<string, string>(deploymentId, item.ModuleName));
-					}
+					Add(registry.GetDeploymentId(item.Name, item.ModuleName), kind, item.Name, item.ModuleName);
 				}
 			}
 
-			Collect(dependencies.PathEventTypes, pathEventTypes);
-			Collect(dependencies.PathNamedWindows, pathNamedWindows);
-			Collect(dependencies.PathTables, pathTables);
-			Collect(dependencies.PathContexts, pathContexts);
-			Collect(dependencies.PathVariables, pathVariables);
-			Collect(dependencies.PathExpressions, pathExprDeclared);
-			Collect(dependencies.PathClasses, pathClassProvided);
+			foreach (var name in dependencies.PublicEventTypes.ToList()) {
+				Add(null, EPCompiledPathObjectKind.PreconfiguredEventType, name, null);
+			}
+
+			foreach (var name in dependencies.PublicVariables.ToList()) {
+				Add(null, EPCompiledPathObjectKind.PreconfiguredVariable, name, null);
+			}
+
+			Collect(EPCompiledPathObjectKind.NamedWindow, dependencies.PathNamedWindows, pathNamedWindows);
+			Collect(EPCompiledPathObjectKind.Table, dependencies.PathTables, pathTables);
+			Collect(EPCompiledPathObjectKind.EventType, dependencies.PathEventTypes, pathEventTypes);
+			Collect(EPCompiledPathObjectKind.Variable, dependencies.PathVariables, pathVariables);
+			Collect(EPCompiledPathObjectKind.Context, dependencies.PathContexts, pathContexts);
+			Collect(EPCompiledPathObjectKind.DeclaredExpression, dependencies.PathExpressions, pathExprDeclared);
 			foreach (var script in dependencies.PathScripts.ToList()) {
-				var deploymentId = pathScript.GetDeploymentId(
-					new NameAndParamNum(script.Name, script.ParamNum),
-					script.ModuleName);
-				if (deploymentId != null) {
-					result.Add(new Pair<string, string>(deploymentId, script.ModuleName));
-				}
+				Add(
+					pathScript.GetDeploymentId(new NameAndParamNum(script.Name, script.ParamNum), script.ModuleName),
+					EPCompiledPathObjectKind.Script,
+					script.Name,
+					script.ModuleName,
+					script.ParamNum);
 			}
 
+			foreach (var index in dependencies.PathIndexes.ToList()) {
+				// an index compiled into a compiler path has an empty deployment id, which names no path unit
+				var indexMetadata = index.IsNamedWindow
+					? pathNamedWindows.GetWithModule(index.InfraName, index.InfraModuleName)?.IndexMetadata
+					: pathTables.GetWithModule(index.InfraName, index.InfraModuleName)?.IndexMetadata;
+				Add(
+					indexMetadata?.GetIndexDeploymentId(index.IndexName),
+					EPCompiledPathObjectKind.Index,
+					index.IndexName,
+					index.IndexModuleName,
+					infraKind: index.IsNamedWindow ? EPCompiledPathObjectKind.NamedWindow : EPCompiledPathObjectKind.Table,
+					infraName: index.InfraName,
+					infraModuleName: index.InfraModuleName);
+			}
+
+			Collect(EPCompiledPathObjectKind.Class, dependencies.PathClasses, pathClassProvided);
 			return result;
 		}
 

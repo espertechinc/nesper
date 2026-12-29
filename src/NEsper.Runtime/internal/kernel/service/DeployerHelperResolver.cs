@@ -192,7 +192,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			return dependencies;
 		}
 
-		private static EPDeployPreconditionException MakePreconditionExceptionPath(
+		internal static EPDeployPreconditionException MakePreconditionExceptionPath(
 			int rolloutItemNumber,
 			PathRegistryObjectType objectType,
 			NameAndModule nameAndModule)
@@ -207,7 +207,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			return new EPDeployPreconditionException(message, rolloutItemNumber);
 		}
 
-		private static EPDeployPreconditionException MakePreconditionExceptionPreconfigured(
+		internal static EPDeployPreconditionException MakePreconditionExceptionPreconfigured(
 			int rolloutItemNumber,
 			PathRegistryObjectType objectType,
 			string name)

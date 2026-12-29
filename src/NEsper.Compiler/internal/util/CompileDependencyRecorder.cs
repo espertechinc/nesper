@@ -27,7 +27,7 @@ namespace com.espertech.esper.compiler.@internal.util
 {
     /// <summary>
     /// Builds a compiled module's dependency record: every application assembly its output binds to or was shaped by,
-    /// NEsper's own build, and every path module it uses.  Each assembly is the one that the load context the compile
+    /// NEsper's own build, and every path module and path object it uses.  Each assembly is the one that the load context the compile
     /// resolves types from binds by name, which is what the generated code will bind.  The compile's own generated
     /// assemblies, and those of path modules, are never assembly entries.
     /// </summary>
@@ -133,18 +133,49 @@ namespace com.espertech.esper.compiler.@internal.util
                         isNEsper ? EPCompiledAssemblyDependencyKind.NEsper : EPCompiledAssemblyDependencyKind.Application));
             }
 
-            return new EPCompiledDependencies(assemblies, PathModules(collector, referenced.Keys));
+            var used = (collector.UsedPathObjects?.Invoke() ??
+                        Enumerable.Empty<Pair<string, EPCompiledPathObjectDependency>>()).ToList();
+            return new EPCompiledDependencies(
+                assemblies,
+                PathModules(collector, used, referenced.Keys),
+                PathObjects(collector, used));
+        }
+
+        /// <summary>
+        /// Returns the used objects, each with the identity of every path unit that may supply it.  Path units can
+        /// share a deployment id, and then all of them are named.
+        /// </summary>
+        private static IList<EPCompiledPathObjectDependency> PathObjects(
+            CompileDependencyCollector collector,
+            IEnumerable<Pair<string, EPCompiledPathObjectDependency>> used)
+        {
+            return used
+                .Select(
+                    pair => new EPCompiledPathObjectDependency(
+                        pair.Second.Kind,
+                        pair.Second.Name,
+                        pair.Second.ModuleName,
+                        pair.Second.ParameterCount,
+                        pair.Second.InfraKind,
+                        pair.Second.InfraName,
+                        pair.Second.InfraModuleName,
+                        collector.GetPathUnits(pair.First)
+                            .Where(_ => _.Assemblies.Count > 0)
+                            .Select(_ => _.Identity)
+                            .Distinct()
+                            .ToList()))
+                .ToList();
         }
 
         private static IList<EPCompiledPathDependency> PathModules(
             CompileDependencyCollector collector,
+            IEnumerable<Pair<string, EPCompiledPathObjectDependency>> used,
             ICollection<string> referencedNames)
         {
             var units = new List<CompileDependencyCollector.PathUnit>();
-            var used = collector.UsedPathObjects?.Invoke() ?? Enumerable.Empty<Pair<string, string>>();
             foreach (var pair in used) {
                 foreach (var unit in collector.GetPathUnits(pair.First)) {
-                    unit.ModuleName ??= pair.Second;
+                    unit.ModuleName ??= pair.Second.ModuleName;
                     if (!units.Contains(unit)) {
                         units.Add(unit);
                     }

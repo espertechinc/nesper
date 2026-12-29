@@ -60,10 +60,15 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 			}
 
 			// per-deployment: refuse a module compiled against other code before any generated code runs; the other
-			// items of the rollout count as deployed
+			// items of the rollout count as deployed, and the items before an item supply path objects to it
 			for (var i = 0; i < items.Length; i++) {
 				try {
-					DeployerDependencyCheck.Check(i, compileds[i], loadContexts[i], deploymentLoadContexts);
+					DeployerDependencyCheck.Check(
+						i,
+						compileds[i],
+						loadContexts[i],
+						deploymentIds.Take(i).ToList(),
+						runtime.ServicesContext);
 				}
 				catch (EPDeployException) {
 					RolloutCleanClassloader(deploymentIds, runtime.ServicesContext);

@@ -20,6 +20,13 @@ Every compiled module carries a dependency record in its manifest, `EPCompiledMa
   are not in it.
 - `PathModules`: each path module the module was compiled against, as an `EPCompiledPathDependency`
   with its `ModuleName`, the `Identity` of its compiled output and its generated `AssemblyNames`.
+- `PathObjects`: each object the module uses that it does not create itself, as an
+  `EPCompiledPathObjectDependency`. Its `Kind` (an `EPCompiledPathObjectKind`) is a named window, table,
+  event type, variable, context, declared expression, script, index or inlined class of a path module,
+  or a pre-configured event type or variable. It gives the object's `Name` and `ModuleName`, a script's
+  `ParameterCount`, an index's named window or table (`InfraKind`, `InfraName`, `InfraModuleName`), and
+  `SupplierIdentities`: the `Identity` of each path module that may supply the object. That list is
+  empty for a pre-configured object and for an index compiled into a compiler path.
 
 The content identity of an assembly is a SHA-256 over its metadata tables, method bodies, field
 initial data, user strings and embedded resources. It leaves out what a rebuild of unchanged source
@@ -31,6 +38,10 @@ change to the code changes it.
 version 1, written by earlier releases, still read and deploy; they carry no record and are not
 checked. A fire-and-forget query (`CompileQuery`) carries no record.
 
+The record has an encoding version of its own, apart from the file format version. It is now 2; a
+record in encoding version 1, written before `PathObjects` was added, still reads and has no path
+objects.
+
 An assembly with no file (loaded from bytes, or in a single-file application) is recorded by its MVID
 only, so a saved module matches only the same build of such an assembly.
 
@@ -41,12 +52,31 @@ generated code runs. Each assembly is bound the way the deployment's generated c
 (through the deployment's load context, including a split-load copy and the application's
 `AssemblyLoadContext.Resolving` hooks), and each path module must be deployed as it was compiled.
 
-When a dependency is missing or now binds to other code, the deploy fails with an
-`EPDeployException` that names the assembly and its version (or the path module) and says that it
-differs from what the module was compiled against; recompiling the module fixes it. Nothing of the
-refused deployment is left behind. Examples: an event property removed or its type changed, a
-method body changed under the same name and version, a changed `const` the EPL used, a lower
-assembly version, a path module recompiled, or another NEsper build.
+The check goes in this order, and the first mismatch refuses the deploy:
+
+1. **Assemblies.** When an assembly is missing or now binds to other code, the deploy fails with an
+   `EPDeployException` that names the assembly and its version and says that it differs from what the
+   module was compiled against.
+2. **Path objects.** When no object of the recorded name and module name is deployed, the deploy fails
+   with an `EPDeployPreconditionException`, for example "Required dependency named window 'MyWindow'
+   module 'MyModule' cannot be found". Deploying the path module that has the object fixes it.
+3. **Path modules.** When the objects are deployed, but from another compile of their module, the
+   deploy fails with an `EPDeployException` that says the module was "compiled against a different
+   compile of a module on its path" and names the path module (an unnamed module by a generated
+   assembly name).
+
+Recompiling the module against what is deployed fixes the first and the last. Nothing of the refused
+deployment is left behind.
+
+In a rollout, an item can use the objects that the items before it bring into the path. When an object
+that the record cannot tie to any path module (such as an index compiled into a compiler path) is not
+deployed, the check cannot tell whether an earlier item brings it. It is then judged after the item's
+code is loaded, once the earlier items' objects are in the path, and a missing one is refused with the
+same `EPDeployPreconditionException`.
+
+Examples of what is refused: an event property removed or its type changed, a method body changed
+under the same name and version, a changed `const` the EPL used, a lower assembly version, a path
+module undeployed or recompiled, or another NEsper build.
 
 ## The compile cache
 

@@ -20,29 +20,50 @@ namespace com.espertech.esper.common.client
     /// <summary>
     /// The dependency record of a compiled module: what it was compiled against.  It names every application assembly
     /// the module's output binds to or was shaped by, NEsper's own build, and every path module it was compiled
-    /// against, each with an identity of its content.  Deploying a module whose record no longer matches what the
+    /// against, each with an identity of its content, and the path objects it uses.  Deploying a module whose record no longer matches what the
     /// runtime binds is refused, so that a module compiled against other code is never deployed.  This is a NEsper
     /// addition; Java Esper has no counterpart.
     /// </summary>
     public sealed class EPCompiledDependencies
     {
-        private const int ENCODING_VERSION = 1;
+        private const int ENCODING_VERSION = 2;
+
+        /// <summary>
+        /// The encoding that has no path objects.
+        /// </summary>
+        private const int ENCODING_VERSION_NO_PATH_OBJECTS = 1;
 
         private string _recordHash;
 
         /// <summary>
-        /// Ctor.
+        /// Ctor, for a record that names no path objects.
         /// </summary>
         /// <param name="assemblies">the assemblies</param>
         /// <param name="pathModules">the path modules</param>
         public EPCompiledDependencies(
             IList<EPCompiledAssemblyDependency> assemblies,
             IList<EPCompiledPathDependency> pathModules)
+            : this(assemblies, pathModules, null)
+        {
+        }
+
+        /// <summary>
+        /// Ctor.
+        /// </summary>
+        /// <param name="assemblies">the assemblies</param>
+        /// <param name="pathModules">the path modules</param>
+        /// <param name="pathObjects">the path objects, in the order a deployment looks them up</param>
+        public EPCompiledDependencies(
+            IList<EPCompiledAssemblyDependency> assemblies,
+            IList<EPCompiledPathDependency> pathModules,
+            IList<EPCompiledPathObjectDependency> pathObjects)
         {
             Assemblies = new ReadOnlyCollection<EPCompiledAssemblyDependency>(
                 (assemblies ?? Array.Empty<EPCompiledAssemblyDependency>()).ToList());
             PathModules = new ReadOnlyCollection<EPCompiledPathDependency>(
                 (pathModules ?? Array.Empty<EPCompiledPathDependency>()).ToList());
+            PathObjects = new ReadOnlyCollection<EPCompiledPathObjectDependency>(
+                (pathObjects ?? Array.Empty<EPCompiledPathObjectDependency>()).ToList());
         }
 
         /// <summary>
@@ -54,6 +75,12 @@ namespace com.espertech.esper.common.client
         /// Returns the path modules the module was compiled against.
         /// </summary>
         public IList<EPCompiledPathDependency> PathModules { get; }
+
+        /// <summary>
+        /// Returns the objects of path modules, and the pre-configured event types and variables, that the module uses,
+        /// in the order a deployment looks them up; empty for a record written before path objects were recorded.
+        /// </summary>
+        public IList<EPCompiledPathObjectDependency> PathObjects { get; }
 
         /// <summary>
         /// Returns the SHA-256 of the record's canonical encoding, as lower-case hex.
@@ -99,6 +126,25 @@ namespace com.espertech.esper.common.client
                     output.WriteUTF(name);
                 }
             }
+
+            output.WriteInt(PathObjects.Count);
+            foreach (var pathObject in PathObjects) {
+                output.WriteInt((int) pathObject.Kind);
+                output.WriteUTF(pathObject.Name);
+                WriteNullable(pathObject.ModuleName, output);
+                output.WriteInt(pathObject.ParameterCount);
+                output.WriteBoolean(pathObject.InfraKind != null);
+                if (pathObject.InfraKind != null) {
+                    output.WriteInt((int) pathObject.InfraKind.Value);
+                }
+
+                WriteNullable(pathObject.InfraName, output);
+                WriteNullable(pathObject.InfraModuleName, output);
+                output.WriteInt(pathObject.SupplierIdentities.Count);
+                foreach (var identity in pathObject.SupplierIdentities) {
+                    output.WriteUTF(identity);
+                }
+            }
         }
 
         /// <summary>
@@ -110,7 +156,7 @@ namespace com.espertech.esper.common.client
         public static EPCompiledDependencies Read(DataInput input)
         {
             var version = input.ReadInt();
-            if (version != ENCODING_VERSION) {
+            if (version != ENCODING_VERSION && version != ENCODING_VERSION_NO_PATH_OBJECTS) {
                 throw new IOException("Unsupported dependency record encoding version " + version);
             }
 
@@ -149,7 +195,58 @@ namespace com.espertech.esper.common.client
                 modules.Add(new EPCompiledPathDependency(moduleName, identity, names));
             }
 
-            return new EPCompiledDependencies(assemblies, modules);
+            if (version == ENCODING_VERSION_NO_PATH_OBJECTS) {
+                return new EPCompiledDependencies(assemblies, modules);
+            }
+
+            var objectCount = ReadCount(input);
+            var objects = new List<EPCompiledPathObjectDependency>(objectCount);
+            for (var i = 0; i < objectCount; i++) {
+                objects.Add(ReadPathObject(input));
+            }
+
+            return new EPCompiledDependencies(assemblies, modules, objects);
+        }
+
+        private static EPCompiledPathObjectDependency ReadPathObject(DataInput input)
+        {
+            var kind = ReadPathObjectKind(input);
+            var name = input.ReadUTF();
+            var moduleName = ReadNullable(input);
+            var parameterCount = input.ReadInt();
+            var infraKind = input.ReadBoolean() ? ReadPathObjectKind(input) : (EPCompiledPathObjectKind?) null;
+            var infraName = ReadNullable(input);
+            var infraModuleName = ReadNullable(input);
+            var identityCount = ReadCount(input);
+            var identities = new List<string>(identityCount);
+            for (var i = 0; i < identityCount; i++) {
+                identities.Add(input.ReadUTF());
+            }
+
+            try {
+                return new EPCompiledPathObjectDependency(
+                    kind,
+                    name,
+                    moduleName,
+                    parameterCount,
+                    infraKind,
+                    infraName,
+                    infraModuleName,
+                    identities);
+            }
+            catch (ArgumentException ex) {
+                throw new IOException("Corrupt dependency record: " + ex.Message, ex);
+            }
+        }
+
+        private static EPCompiledPathObjectKind ReadPathObjectKind(DataInput input)
+        {
+            var kind = input.ReadInt();
+            if (!Enum.IsDefined(typeof(EPCompiledPathObjectKind), kind)) {
+                throw new IOException("Unknown path object kind " + kind);
+            }
+
+            return (EPCompiledPathObjectKind) kind;
         }
 
         private static int ReadCount(DataInput input)
