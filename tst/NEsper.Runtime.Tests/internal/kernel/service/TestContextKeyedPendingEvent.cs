@@ -72,6 +72,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         public void SetUp()
         {
             SupportKeyedPendingExceptionHandlerFactory.Reset();
+            SupportKeyedPendingFunction.Next = null;
         }
 
         [TearDown]
@@ -969,6 +970,71 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         }
 
         // ------------------------------------------------------------------------------------------------------------
+        // partitions that two events start one after the other, standing alone and nested
+        // ------------------------------------------------------------------------------------------------------------
+
+        private static IEnumerable<TestCaseData> StartedTwiceCases()
+        {
+            return new[] { false, true }
+                .SelectMany(
+                    nested => Modes(
+                        nested,
+                        Args(Form.Plain, nested),
+                        Args(Form.Initiated, nested),
+                        Args(Form.OneItem, nested),
+                        Args(Form.Distinct, nested)))
+                .Where(c => (bool) c.Arguments[3]);
+        }
+
+        [TestCaseSource(nameof(StartedTwiceCases))]
+        public void PendingEventThatStartsAPartitionIsDeliveredOnceWhenAnotherEventStartsTheNext(
+            Form form,
+            bool nested,
+            bool inStage,
+            bool prioritized)
+        {
+            // the initiated form names a second type, so that it has more partition items than initiating conditions
+            var types = form == Form.Initiated ? new[] { M, X } : new[] { M };
+            var detail = Alone(form, types, Ending.AfterTime);
+            // priorities order the turns: the context, then the statement outside it, then the one inside
+            var harness = Deploy(
+                inStage,
+                prioritized,
+                Context(nested ? Nested(detail) : detail),
+                "@Priority(-2) context Ctx select Id as id, count(*) as cnt from PendingM",
+                "@Priority(-1) select SupportKeyedPendingFunction.Visit(Id) as id from PendingM");
+            if (nested) {
+                harness.StartOuter(1);
+            }
+
+            harness.StartPartition(form, M, "a", 1);
+            harness.Clear();
+
+            // while the statement still waits for event 2, its partition ends and event 3 starts the next one
+            var visited = false;
+            Exception failure = null;
+            SupportKeyedPendingFunction.Next = id => {
+                if (id != 2 || visited) {
+                    return;
+                }
+
+                visited = true;
+                failure = Harness.RunOnOtherThread(
+                    () => {
+                        harness.AdvanceOneHour();
+                        harness.Send(Make(M, "a", 3));
+                    });
+            };
+
+            harness.SendPending(Make(M, "a", 2), harness.AdvanceOneHour);
+
+            Assert.That(visited, Is.True, "the statement outside the context did not see the event");
+            Assert.That(failure, Is.Null, "the sends made between the turns");
+            // each event is the first of its own partition
+            AssertRows(harness, "s0", new[] { "id", "cnt" }, "2/1", "3/1");
+        }
+
+        // ------------------------------------------------------------------------------------------------------------
         // nested contexts, the context form outside
         // ------------------------------------------------------------------------------------------------------------
 
@@ -1301,6 +1367,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                     _configuration.Common.AddEventType(type);
                 }
 
+                _configuration.Common.AddImportType(typeof(SupportKeyedPendingFunction));
+
                 _configuration.Runtime.Threading.IsInternalTimerEnabled = false;
                 _configuration.Runtime.Execution.IsPrioritized = prioritized;
                 _configuration.Runtime.ExceptionHandling.AddClass(typeof(SupportKeyedPendingExceptionHandlerFactory));
@@ -1375,6 +1443,12 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                                 }
                             }));
                 }
+            }
+
+            /// <summary>Advances the time of the event service that the test sends through.</summary>
+            public void AdvanceOneHour()
+            {
+                _events.AdvanceTime(_events.CurrentTime + 60 * 60 * 1000);
             }
 
             public void Send(object theEvent)
@@ -1620,6 +1694,17 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             return (
                 sender,
                 args) => Handled.Enqueue(args.Context.Exception);
+        }
+    }
+
+    public static class SupportKeyedPendingFunction
+    {
+        public static Action<int> Next { get; set; }
+
+        public static int Visit(int id)
+        {
+            Next?.Invoke(id);
+            return id;
         }
     }
 
