@@ -25,6 +25,9 @@ namespace com.espertech.esper.common.@internal.context.mgr
     public class ContextManagerRealization : ContextControllerLifecycleCallback,
         FilterFaultHandler
     {
+        // the restart in progress, guarded by the lock of the context
+        private ContextPartitionRestart _restart;
+
         public ContextManagerRealization(
             ContextManagerResident contextManager,
             AgentInstanceContext agentInstanceContextCreate)
@@ -118,16 +121,28 @@ namespace com.espertech.esper.common.@internal.context.mgr
                     contextBean,
                     proxy);
                 startedInstances.Add(agentInstance);
+                _restart?.LinkStarted(
+                    allPartitionKeys,
+                    agentInstance.AgentInstanceContext.EpStatementAgentInstanceHandle);
             }
 
             // for all new contexts: evaluate this event for this statement
             if (optionalTriggeringEvent != null || optionalPatternForInclusiveEval != null) {
                 // comment-in: log.info("Thread " + Thread.currentThread().getId() + " event " + optionalTriggeringEvent.getUnderlying() + " evaluateEventForStatement assignedContextId=" + assignedContextId);
-                AgentInstanceUtil.EvaluateEventForStatement(
-                    optionalTriggeringEvent,
-                    optionalPatternForInclusiveEval,
-                    startedInstances,
-                    AgentInstanceContextCreate);
+                GiveToStarted(optionalTriggeringEvent, startedInstances);
+                if (optionalPatternForInclusiveEval != null) {
+                    // evaluation order definition is up to the originator of the triggering pattern
+                    foreach (var entry in optionalPatternForInclusiveEval) {
+                        if (entry.Value is EventBean bean) {
+                            GiveToStarted(bean, startedInstances);
+                        }
+                        else if (entry.Value is EventBean[] eventsArray) {
+                            foreach (var eventElement in eventsArray) {
+                                GiveToStarted(eventElement, startedInstances);
+                            }
+                        }
+                    }
+                }
             }
 
             if (ContextManager.ListenersMayNull != null) {
@@ -171,6 +186,17 @@ namespace com.espertech.esper.common.@internal.context.mgr
             }
 
             var agentInstanceId = subpathIdOrCPId;
+            if (_restart != null) {
+                var partitionKeys = ContextManager.ContextPartitionIdService.GetPartitionKeys(agentInstanceId);
+                foreach (var statementEntry in ContextManager.Statements) {
+                    var agentInstance = ContextManagerUtil.GetAgentInstance(
+                        statementEntry.Value.Lightweight.StatementContext,
+                        agentInstanceId);
+                    _restart.AddEnded(
+                        partitionKeys,
+                        agentInstance.AgentInstanceContext.EpStatementAgentInstanceHandle);
+                }
+            }
 
             // stop - in reverse order of statements, to allow termination to use tables+named-windows
             var contextControllers = ContextControllers;
@@ -234,6 +260,23 @@ namespace com.espertech.esper.common.@internal.context.mgr
             }
 
             visitor.Add(subpathOrAgentInstanceId, originator.Factory.FactoryEnv.NestingLevel);
+        }
+
+        /// <summary>
+        /// Begins the restart of a context. Until the returned object is disposed, each partition that starts is
+        /// linked to the one that it replaces.
+        /// </summary>
+        /// <param name="originator">controller of the context that restarts</param>
+        /// <returns>restart</returns>
+        public ContextPartitionRestart BeginRestart(ContextController originator)
+        {
+            _restart = new ContextPartitionRestart(this, _restart, originator.Factory.FactoryEnv.NestingLevel);
+            return _restart;
+        }
+
+        internal void EndRestart(ContextPartitionRestart enclosing)
+        {
+            _restart = enclosing;
         }
 
         public void StartContext()
@@ -373,17 +416,52 @@ namespace com.espertech.esper.common.@internal.context.mgr
             //   T0 receives create-ctx-ai-lock, processes "matchFound", allocates stmt, which adds filter, sets filter version
             //   T1 encounteres newer filter version, invokes filter fault handler, evaluates event against filters, passes event to statement-partition
             //
-            // To avoid duplicate processing into the statement-partition, filter by comparing statement-partition filter version.
+            // To avoid duplicate processing into the statement-partition, filter by comparing statement-partition filter version
+            // and leave out the partitions that were given the event already, for example because the event started them.
             var ids = ContextManager.ContextPartitionIdService.Ids;
             foreach (var stmt in ContextManager.Statements) {
                 var agentInstances = ContextManagerUtil.GetAgentInstancesFiltered(
                     stmt.Value,
                     ids,
-                    agentInstance => agentInstance.AgentInstanceContext.FilterVersionAfterAllocation >= version);
+                    agentInstance => {
+                        var handle = agentInstance.AgentInstanceContext.EpStatementAgentInstanceHandle;
+                        return handle.NewSinceFilterVersion >= version &&
+                               PendingEventDeliveries.TryGive(theEvent, handle);
+                    });
+                if (agentInstances.IsEmpty()) {
+                    continue;
+                }
+
                 AgentInstanceUtil.EvaluateEventForStatement(theEvent, null, agentInstances, AgentInstanceContextCreate);
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Delivers an event to the partitions that it started, except to those that another thread found and gave
+        /// the event in the meantime.
+        /// </summary>
+        private void GiveToStarted(
+            EventBean theEvent,
+            IList<AgentInstance> startedInstances)
+        {
+            if (theEvent == null) {
+                return;
+            }
+
+            var instances = new List<AgentInstance>(startedInstances.Count);
+            foreach (var instance in startedInstances) {
+                if (PendingEventDeliveries.TryGive(
+                    theEvent,
+                    instance.AgentInstanceContext.EpStatementAgentInstanceHandle)) {
+                    instances.Add(instance);
+                }
+            }
+
+            if (!instances.IsEmpty()) {
+                AgentInstanceUtil.EvaluateEventForStatement(theEvent, null, instances, AgentInstanceContextCreate);
+            }
         }
 
         private object[] AddPartitionKey(

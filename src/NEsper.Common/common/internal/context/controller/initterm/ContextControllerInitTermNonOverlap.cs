@@ -141,20 +141,22 @@ namespace com.espertech.esper.common.@internal.context.controller.initterm
             // start "@now" we maintain the locks
             var startNow = _factory.InitTermSpec.StartCondition is ContextConditionDescriptorImmediate;
             IList<AgentInstance> agentInstancesLocksHeld = null;
+            ContextPartitionRestart restart = null;
             if (startNow) {
                 realization.AgentInstanceContextCreate.FilterService.AcquireWriteLock();
                 agentInstancesLocksHeld = new List<AgentInstance>(2);
+                restart = realization.BeginRestart(this);
             }
 
-            realization.ContextPartitionTerminate(
-                conditionPath.RemoveFromEnd(),
-                instance.SubpathIdOrCPId,
-                this,
-                terminationProperties,
-                startNow,
-                agentInstancesLocksHeld);
-
             try {
+                realization.ContextPartitionTerminate(
+                    conditionPath.RemoveFromEnd(),
+                    instance.SubpathIdOrCPId,
+                    this,
+                    terminationProperties,
+                    startNow,
+                    agentInstancesLocksHeld);
+
                 var controllerPath = conditionPath.RemoveFromEnd();
                 var partitionKeys = initTermSvc.MgmtGetParentPartitionKeys(controllerPath);
 
@@ -175,6 +177,8 @@ namespace com.espertech.esper.common.@internal.context.controller.initterm
                 }
             }
             finally {
+                restart?.Dispose();
+
                 if (agentInstancesLocksHeld != null) {
                     foreach (var agentInstance in agentInstancesLocksHeld) {
                         agentInstance.AgentInstanceContext.EpStatementAgentInstanceHandle.StatementFilterVersion

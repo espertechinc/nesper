@@ -67,6 +67,7 @@ namespace com.espertech.esper.common.@internal.context.util
             StatementContext = statementContext;
             FilterVersionAfterAllocation = statementContext.FilterService.FiltersVersion;
             EpStatementAgentInstanceHandle = epStatementAgentInstanceHandle;
+            EpStatementAgentInstanceHandle.NewSinceFilterVersion = FilterVersionAfterAllocation;
             AgentInstanceFilterProxy = agentInstanceFilterProxy;
             _contextProperties = contextProperties;
             AuditProvider = auditProvider;
