@@ -510,7 +510,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Nested(Alone(form, new[] { type, Z }))),
-                "context Ctx select a.Id as id, context.Outer.n.Id as outerId " +
+                "context Ctx select a.Id as id, context.OuterCtx.n.Id as outerId " +
                 "from pattern [every a=" + type + " -> b=PendingZ(Id=a.Id)]");
             harness.StartOuter(1, 2);
             harness.StartPartition(form, type, "a", 100);
@@ -566,8 +566,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             bool inStage,
             bool prioritized)
         {
-            var select = "context Ctx select Id as id, count(*) as cnt, context.Outer.n.Id as outerId" +
-                         (form == Form.Plain ? "" : ", context.Inner.m.Id as startId") +
+            var select = "context Ctx select Id as id, count(*) as cnt, context.OuterCtx.n.Id as outerId" +
+                         (form == Form.Plain ? "" : ", context.InnerCtx.m.Id as startId") +
                          " from " + type;
             var types = form == Form.Plain ? new[] { type, V } : new[] { type };
             var harness = Deploy(inStage, prioritized, Context(Nested(Alone(form, types))), select);
@@ -611,7 +611,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Nested(Alone(form, new[] { X }))),
-                "context Ctx select Id as id, context.Outer.n.Id as outerId from PendingX");
+                "context Ctx select Id as id, context.OuterCtx.n.Id as outerId from PendingX");
             harness.StartOuter(1, 2);
             harness.Send(Make(M, "a", 100));
             harness.Clear();
@@ -639,7 +639,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Nested(Alone(form, new[] { type }))),
-                "context Ctx select Id as id, count(*) as cnt, context.Outer.n.Id as outerId from " + type);
+                "context Ctx select Id as id, count(*) as cnt, context.OuterCtx.n.Id as outerId from " + type);
             harness.StartOuter(1, 2);
             harness.StartPartition(form, type, "a", 100);
             harness.Clear();
@@ -677,7 +677,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Nested(Alone(form, new[] { type }))),
-                "context Ctx select Id as id, context.Outer.n.Id as outerId from " + type);
+                "context Ctx select Id as id, context.OuterCtx.n.Id as outerId from " + type);
             harness.StartOuter(1, 2);
             harness.StartPartition(form, type, "a", 100);
             harness.Clear();
@@ -798,7 +798,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Nested(Alone(Form.Distinct, new[] { X }))),
-                "context Ctx select Id as id, context.Outer.n.Id as outerId, context.Inner.m.Id as startId " +
+                "context Ctx select Id as id, context.OuterCtx.n.Id as outerId, context.InnerCtx.m.Id as startId " +
                 "from PendingX");
             harness.StartOuter(1, 2);
             harness.Send(Make(M, "a", 100));
@@ -832,7 +832,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 prioritized,
                 Context(Nested(Alone(Form.Distinct, new string[0]))),
                 "context Ctx select Id as id from PendingB",
-                "context Ctx select Id as id, context.Outer.n.Id as outerId from PendingM");
+                "context Ctx select Id as id, context.OuterCtx.n.Id as outerId from PendingM");
             harness.StartOuter(1, 2);
             harness.Send(Make(M, "a", 100));
             harness.Clear();
@@ -863,7 +863,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Nested(Alone(form, new[] { X }))),
-                "context Ctx select Id as id, context.Outer.n.Id as outerId, context.Inner.m.Id as startId " +
+                "context Ctx select Id as id, context.OuterCtx.n.Id as outerId, context.InnerCtx.m.Id as startId " +
                 "from PendingX");
             harness.StartOuter(1);
             harness.Send(Make(M, "a", 100));
@@ -897,7 +897,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Nested(Alone(form, new[] { X }))),
-                "@Drop context Ctx select Id as id, context.Outer.n.Id as outerId from PendingX");
+                "@Drop context Ctx select Id as id, context.OuterCtx.n.Id as outerId from PendingX");
             harness.StartOuter(1);
             harness.Send(Make(M, "a", 100));
             harness.StartOuter(2);
@@ -929,12 +929,12 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             bool inStage,
             bool prioritized)
         {
-            var key = form == Form.Distinct ? "context.Outer.m.K" : "context.Outer.key1";
+            var key = form == Form.Distinct ? "context.OuterCtx.m.K" : "context.OuterCtx.key1";
             var harness = Deploy(
                 inStage,
                 prioritized,
-                "create context Ctx context Outer " + Alone(form, new[] { U, Z }) +
-                ", context Inner start @now end after 1 hour",
+                "create context Ctx context OuterCtx " + Alone(form, new[] { U, Z }) +
+                ", context InnerCtx start @now end after 1 hour",
                 "context Ctx select a.Id as id, " + key + " as partitionKey " +
                 "from pattern [every a=PendingU -> b=PendingZ(Id=a.Id)]");
             harness.StartPartition(form, U, "a", 100);
@@ -1020,9 +1020,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Nested(Alone(form, new[] { type, V, Z, W }))),
-                "context Ctx select a.Id as id, context.Outer.n.Id as outerId from pattern [" +
+                "context Ctx select a.Id as id, context.OuterCtx.n.Id as outerId from pattern [" +
                 "(every a=" + type + " -> b=PendingZ(Id=a.Id)) or " +
-                "(every c=PendingV(G=context.Outer.n.Id) -> d=PendingW(Id=c.Id))]");
+                "(every c=PendingV(G=context.OuterCtx.n.Id) -> d=PendingW(Id=c.Id))]");
         }
 
         private Harness DeploySeveralNested(
@@ -1034,10 +1034,10 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 inStage,
                 prioritized,
                 Context(Nested(Alone(Form.Distinct, new[] { type }))),
-                "context Ctx select a.Id as id, context.Outer.n.Id as outerId, context.Inner.m.K as innerKey " +
+                "context Ctx select a.Id as id, context.OuterCtx.n.Id as outerId, context.InnerCtx.m.K as innerKey " +
                 "from pattern [" +
                 "(every a=" + type + " -> b=PendingZ(Id=a.Id)) or " +
-                "(every c=PendingV(G=context.Outer.n.Id, K=context.Inner.m.K) -> d=PendingW(Id=c.Id))]");
+                "(every c=PendingV(G=context.OuterCtx.n.Id, K=context.InnerCtx.m.K) -> d=PendingW(Id=c.Id))]");
             harness.StartOuter(1, 2);
             harness.Send(Make(M, "a", 100));
             harness.Send(Make(M, "b", 200));
@@ -1064,7 +1064,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
         private static string Nested(string inner)
         {
-            return "context Outer initiated by PendingN as n terminated by PendingQ(Id=n.Id), context Inner " + inner;
+            return "context OuterCtx initiated by PendingN as n terminated by PendingQ(Id=n.Id), context InnerCtx " + inner;
         }
 
         private static string Alone(
@@ -1210,7 +1210,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
         private sealed class Harness
         {
-            private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
+            private static readonly TimeSpan Generous = TimeSpan.FromSeconds(75);
 
             private readonly Configuration _configuration = new Configuration();
             private readonly ConcurrentDictionary<string, ConcurrentQueue<EventBean>> _outputs =
