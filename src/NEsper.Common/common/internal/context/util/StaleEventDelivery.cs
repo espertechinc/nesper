@@ -147,6 +147,12 @@ namespace com.espertech.esper.common.@internal.context.util
 
                 var successor = ended.Successor;
                 if (successor != null) {
+                    // One that was replaced as well has ended. Skipping it keeps the cost of an event that waits
+                    // through many restarts at one evaluation.
+                    while (successor.Successor != null) {
+                        successor = successor.Successor;
+                    }
+
                     if (DeliverToPartition(successor, null, null) == Outcome.Ended) {
                         endedPartitions.Enqueue(successor);
                     }
@@ -359,9 +365,10 @@ namespace com.espertech.esper.common.@internal.context.util
         private static List<EPStatementAgentInstanceHandle> PartitionsOf(ArrayDeque<FilterHandle> matches)
         {
             var partitions = new List<EPStatementAgentInstanceHandle>(2);
+            var seen = new HashSet<EPStatementAgentInstanceHandle>();
             foreach (var match in matches) {
                 var handle = ((EPStatementHandleCallbackFilter) match).AgentInstanceHandle;
-                if (!partitions.Contains(handle)) {
+                if (seen.Add(handle)) {
                     partitions.Add(handle);
                 }
             }
