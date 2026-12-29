@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -45,8 +46,10 @@ namespace com.espertech.esper.common.@internal.@event.core
 
         private readonly EventPropertyDescriptor[] _propertyDescriptors;
 
-        private IDictionary<string, EventPropertyGetterSPI>
-            _propertyGetterCache; // Mapping of all property names and getters
+        // Mapping of all property names and getters. Concurrent, since any thread that reads a property may add to it;
+        // sized (1, 31) to stay small, since there is one per event type and writes are rare.
+        private readonly IDictionary<string, EventPropertyGetterSPI> _propertyGetterCache =
+            new ConcurrentDictionary<string, EventPropertyGetterSPI>(1, 31);
 
         // Simple (not-nested) properties are stored here
         private readonly string[] _propertyNames; // Cache an array of property names so not to construct one frequently
@@ -150,10 +153,6 @@ namespace com.espertech.esper.common.@internal.@event.core
 
         public EventPropertyGetterSPI GetGetterSPI(string propertyName)
         {
-            if (_propertyGetterCache == null) {
-                _propertyGetterCache = new Dictionary<string, EventPropertyGetterSPI>();
-            }
-
             return GetNestableGetter(
                 propertyName,
                 _propertyItems,

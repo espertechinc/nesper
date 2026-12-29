@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 using com.espertech.esper.common.client.configuration.common;
@@ -25,7 +26,11 @@ namespace com.espertech.esper.common.@internal.@event.bean.core
         private readonly EventBeanTypedEventFactory eventBeanTypedEventFactory;
         private readonly PropertyResolutionStyle defaultPropertyResolutionStyle;
         private readonly AccessorStyle defaultAccessorStyle;
-        private readonly IDictionary<Type, BeanEventTypeStem> stems = new Dictionary<Type, BeanEventTypeStem>();
+
+        // Concurrent, since reading a nested property may create the stem of the nested class on any thread;
+        // sized (1, 31) to stay small, since writes are rare.
+        private readonly ConcurrentDictionary<Type, BeanEventTypeStem> stems =
+            new ConcurrentDictionary<Type, BeanEventTypeStem>(1, 31);
 
         public BeanEventTypeStemService(
             IDictionary<Type, IList<string>> publicClassToTypeNames,
@@ -54,8 +59,8 @@ namespace com.espertech.esper.common.@internal.@event.bean.core
             }
 
             stem = new BeanEventTypeStemBuilder(optionalConfiguration, defaultPropertyResolutionStyle).Make(clazz);
-            stems.Put(clazz, stem);
-            return stem;
+            // all callers get the stem that was stored first
+            return stems.GetOrAdd(clazz, stem);
         }
 
         public EventBeanTypedEventFactory EventBeanTypedEventFactory => eventBeanTypedEventFactory;

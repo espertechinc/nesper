@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
 
@@ -41,8 +42,10 @@ namespace com.espertech.esper.common.@internal.@event.bean.core
         private readonly string _startTimestampPropertyName;
         private readonly string _endTimestampPropertyName;
 
+        // Concurrent, since any thread that reads a property may add to it; sized (1, 31) to stay small, since there is
+        // one per event type and writes are rare.
         private readonly IDictionary<string, EventPropertyGetterSPI> _propertyGetterCache =
-            new Dictionary<string, EventPropertyGetterSPI>();
+            new ConcurrentDictionary<string, EventPropertyGetterSPI>(1, 31);
 
         private EventPropertyDescriptor[] _writeablePropertyDescriptors;
         private IDictionary<string, Pair<EventPropertyDescriptor, BeanEventPropertyWriter>> _writerMap;
