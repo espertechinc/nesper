@@ -48,6 +48,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         private const string END_PREV = "terminated by M(Prev = m.Id)";
         private const string END_LATER = "terminated by M(Id > m.Id)";
         private const string END_B = "terminated by B(Id = m.Id)";
+        private const string DISTINCT_ID = "initiated by distinct(m.Id) M(K='go') as m " + END_B;
+
+        // a statement in each partition that can hold the thread which gives it an M event whose Prev is 5
+        private const string HOLDING =
+            "context Ctx select partitionStartHold(context.m.Id) as x from M(Prev = 5)#length(1);\n";
 
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
 
@@ -57,6 +62,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         public void SetUp()
         {
             SupportPartitionStartExceptionHandlerFactory.Reset();
+            SupportPartitionStartHold.OnHold = null;
         }
 
         [TearDown]
@@ -410,6 +416,98 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             Assert.That(counted[0].Count, Is.EqualTo(0L), "ending events counted by the partition");
         }
 
+        [Test]
+        public void PendingEventOfADistinctContextStartsOnePartitionWhenManyKeysAreUsed(
+            [Values(Via.Runtime, Via.Stage)] Via via,
+            [Values] bool prioritized)
+        {
+            var h = Make(via, prioritized, DISTINCT_ID, "@name('holding') " + HOLDING);
+            for (var id = 1; id <= 3; id++) {
+                h.M(id).Expect(1, 0);
+            }
+
+            var calls = 0;
+            var endedByOther = 0;
+            var startedByOther = 0;
+            var outcome = h.MHeldInStatements(
+                100,
+                after: 5,
+                (
+                    call,
+                    partition) => {
+                    calls = call;
+                    if (call != 1) {
+                        return;
+                    }
+
+                    if (h.Started != 1) {
+                        throw new InvalidOperationException(
+                            "the context did not take the event before the statements of the partitions did");
+                    }
+
+                    endedByOther = partition == 2 ? 1 : 2;
+                    var events = Enumerable.Range(1001, 16)
+                        .Select(id => (object) new PartitionStartM { Id = id, K = "go", Prev = NO_PARTITION })
+                        .ToList();
+                    events.Add(new PartitionStartB { Id = endedByOther });
+                    events.Add(new PartitionStartB { Id = 100 });
+                    h.SendFromOtherThread(events);
+                    startedByOther = h.Started - 1;
+                });
+
+            Assert.That(calls, Is.GreaterThan(0), "times the event was held");
+            h.AssertNoFailure();
+            Assert.That(startedByOther, Is.EqualTo(16), "partitions started by the other thread");
+            Assert.That(outcome.Started - startedByOther, Is.EqualTo(1), "partitions started by the held event");
+            Assert.That(outcome.Ended, Is.EqualTo(2), "partitions ended");
+            Assert.That(outcome.EndedIds, Is.Unique, "each partition ends once");
+
+            var expected = Enumerable.Range(1001, 16).ToList();
+            expected.Add(3);
+            expected.Add(endedByOther == 1 ? 2 : 1);
+            h.AssertRunning(expected.ToArray());
+        }
+
+        [Test]
+        public void PendingEventOfADistinctContextStartsOnePartitionWhenAStatementComesFirst(
+            [Values(Via.Runtime, Via.Stage)] Via via)
+        {
+            var h = Make(via, true, DISTINCT_ID, "@name('holding') @Priority(5) " + HOLDING);
+            for (var id = 1; id <= 3; id++) {
+                h.M(id).Expect(1, 0);
+            }
+
+            var calls = 0;
+            var endedByOther = 0;
+            var outcome = h.MHeldInStatements(
+                100,
+                after: 5,
+                (
+                    call,
+                    partition) => {
+                    calls = call;
+                    if (call == 1) {
+                        if (h.Started != 0) {
+                            throw new InvalidOperationException(
+                                "the context took the event before the statements of the partitions did");
+                        }
+
+                        endedByOther = partition == 2 ? 1 : 2;
+                        h.SendFromOtherThread(new object[] { new PartitionStartB { Id = endedByOther } });
+                    }
+                    else if (h.Started > 0) {
+                        h.SendFromOtherThread(new object[] { new PartitionStartB { Id = 100 } });
+                    }
+                });
+
+            // once in the first partition's statement, and once in the third's after the second had ended
+            Assert.That(calls, Is.EqualTo(2), "times the event was held");
+            h.AssertNoFailure();
+            Assert.That(outcome.Started, Is.EqualTo(1), "partitions started by the held event");
+            Assert.That(outcome.Ended, Is.EqualTo(1), "partitions ended");
+            h.AssertRunning(3, endedByOther == 1 ? 2 : 1, 100);
+        }
+
         private Harness Make(
             Via via,
             bool prioritized,
@@ -440,6 +538,13 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                     Name = "partitionStartThrow",
                     FunctionClassName = typeof(SupportPartitionStartThrow).FullName,
                     FunctionMethodName = nameof(SupportPartitionStartThrow.ThrowForTwo),
+                    RethrowExceptions = true
+                });
+            configuration.Compiler.AddPlugInSingleRowFunction(
+                new ConfigurationCompilerPlugInSingleRowFunction {
+                    Name = "partitionStartHold",
+                    FunctionClassName = typeof(SupportPartitionStartHold).FullName,
+                    FunctionMethodName = nameof(SupportPartitionStartHold.Hold),
                     RethrowExceptions = true
                 });
             configuration.Runtime.Threading.IsInternalTimerEnabled = false;
@@ -520,8 +625,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 int started,
                 int ended)
             {
-                Assert.That(Started, Is.EqualTo(started), "partitions started");
-                Assert.That(Ended, Is.EqualTo(ended), "partitions ended");
+                Assert.Multiple(
+                    () => {
+                        Assert.That(Started, Is.EqualTo(started), "partitions started");
+                        Assert.That(Ended, Is.EqualTo(ended), "partitions ended");
+                    });
                 Assert.That(EndedIds, Is.Unique, "each partition ends once");
                 _harness.AssertNoFailure();
             }
@@ -622,6 +730,54 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 var outcome = Send("M", new PartitionStartM { Id = id, K = "go", Prev = after });
                 Assert.That(held, Is.True, "the event was held after it was matched");
                 return outcome;
+            }
+
+            /// <summary>The partitions started since the current send began, by any thread.</summary>
+            public int Started => Volatile.Read(ref _started);
+
+            /// <summary>
+            /// Sends an M event and calls back, on the sending thread, each time the holding statement of partition
+            /// 1, 2 or 3 selects it; the callback gets the number of the call and the partition.
+            /// </summary>
+            public Outcome MHeldInStatements(
+                int id,
+                int after,
+                Action<int, int> whileHeld)
+            {
+                var calls = 0;
+                SupportPartitionStartHold.OnHold = partition => {
+                    if (partition > 3) {
+                        return;
+                    }
+
+                    try {
+                        whileHeld(++calls, partition);
+                    }
+                    catch (Exception ex) {
+                        Failures.Enqueue(ex);
+                    }
+                };
+
+                try {
+                    return M(id, after);
+                }
+                finally {
+                    SupportPartitionStartHold.OnHold = null;
+                }
+            }
+
+            /// <summary>Sends M and B events, in order, on another thread and waits for them.</summary>
+            public void SendFromOtherThread(IEnumerable<object> events)
+            {
+                var sender = StartThread(
+                    () => {
+                        foreach (var theEvent in events) {
+                            Events.SendEventBean(theEvent, theEvent is PartitionStartB ? "B" : "M");
+                        }
+                    });
+                if (!sender.Join(Generous)) {
+                    Failures.Enqueue(new TimeoutException("a send while the event was held did not complete"));
+                }
             }
 
             public Outcome Send(
@@ -795,7 +951,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             }
         }
 
-        /// <summary>The default kind of reader-writer lock, which reports each release of its read side.</summary>
+        /// <summary>A slim reader-writer lock, which reports each release of its read side.</summary>
         private sealed class HookLock : IReaderWriterLock,
             IReaderWriterLockCommon
         {
@@ -859,6 +1015,17 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             return (
                 sender,
                 args) => Handled.Enqueue(args.Context.Exception);
+        }
+    }
+
+    public static class SupportPartitionStartHold
+    {
+        public static Action<int> OnHold { get; set; }
+
+        public static int Hold(int partition)
+        {
+            OnHold?.Invoke(partition);
+            return partition;
         }
     }
 
