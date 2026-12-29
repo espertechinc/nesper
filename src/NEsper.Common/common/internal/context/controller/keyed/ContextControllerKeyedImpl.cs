@@ -21,7 +21,8 @@ using com.espertech.esper.compat.function;
 
 namespace com.espertech.esper.common.@internal.context.controller.keyed
 {
-    public partial class ContextControllerKeyedImpl : ContextControllerKeyed
+    public class ContextControllerKeyedImpl : ContextControllerKeyed,
+        ContextControllerWPendingEvents
     {
         protected readonly ContextControllerKeyedSvc keyedSvc;
 
@@ -30,6 +31,14 @@ namespace com.espertech.esper.common.@internal.context.controller.keyed
             ContextManagerRealization realization) : base(realization, factory)
         {
             keyedSvc = ContextControllerKeyedUtil.GetService(factory, realization);
+        }
+
+        public bool IsDeliverPendingEvents =>
+            KeyedFactory.FactoryEnv.IsLeaf && KeyedFactory.KeyedSpec.OptionalTermination != null;
+
+        public object GetPendingEventKey(object partitionKey)
+        {
+            return KeyedFactory.GetGetterKey(partitionKey);
         }
 
         public override void Activate(
@@ -91,6 +100,12 @@ namespace com.espertech.esper.common.@internal.context.controller.keyed
                 return;
             }
 
+            if (IsDeliverPendingEvents &&
+                realization.PendingEvents.IsStartedOrDelivered(theEvent, controllerPath, getterKey)) {
+                // the event has had its partition for this key
+                return;
+            }
+
             LastTerminatingEvent = null;
 
             var partitionKey = getterKey;
@@ -127,11 +142,6 @@ namespace com.espertech.esper.common.@internal.context.controller.keyed
                     partitionKey,
                     conditionPath,
                     optionalInitCondAsName);
-
-                foreach (var agentInstance in result.AgentInstances) {
-                    agentInstance.AgentInstanceContext.EpStatementAgentInstanceHandle.FilterFaultHandler =
-                        ContextControllerWTerminationFilterFaultHandler.INSTANCE;
-                }
             }
 
             keyedSvc.KeyAdd(controllerPath, getterKey, subpathIdOrCPId, terminationCondition);
