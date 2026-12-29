@@ -100,7 +100,8 @@ namespace com.espertech.esperio.csv
             ClassicAssert.AreEqual(expected, nextRecord);
 
             nextRecord = reader.GetNextRecord();
-            expected = new[] {string.Format("value{0}with newline", Environment.NewLine)};//"\n")};
+            // The data file is stored with CRLF line breaks, and the reader returns them as they are
+            expected = new[] {"value\r\nwith newline"};
             ClassicAssert.AreEqual(expected, nextRecord);
 
             nextRecord = reader.GetNextRecord();
