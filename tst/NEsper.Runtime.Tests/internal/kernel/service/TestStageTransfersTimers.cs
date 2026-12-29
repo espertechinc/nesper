@@ -429,7 +429,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         {
             var deployment = Deploy(fixture.Runtime, fixture.Configuration, epl);
             foreach (var name in names) {
-                Listen(deployment, name, row => output.Add(name + " " + row));
+                // one entry per row: a statement delivers all the rows of one clock advance in a single call
+                var statement = deployment.Statements.Single(_ => _.Name == name);
+                statement.Events += (
+                    sender,
+                    args) => output.AddRange(args.NewEvents.Select(row => name + " " + Render(new[] { row })));
             }
 
             return deployment.DeploymentId;
