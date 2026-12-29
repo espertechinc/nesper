@@ -516,9 +516,15 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         [TestCase(true)]
         public void PendingEventIsDeliveredOnceInEachPartitionOfAStatementAddedLate(bool prioritized)
         {
-            var harness = Deploy(false, prioritized, "@public " + Context(Alone(Form.Distinct, new[] { X })));
+            // a context starts partitions only once a statement uses it; this one gets no event and keeps its filters
+            var harness = Deploy(
+                false,
+                prioritized,
+                "@public " + Context(Alone(Form.Distinct, new[] { X })) + ";\n" +
+                "@name('first') context Ctx select Id as id from PendingNoKey");
             harness.Send(Make(M, "a", 100));
             harness.Send(Make(M, "b", 200));
+            Assert.That(harness.PartitionCount(), Is.EqualTo(2), "partitions running before the late statement");
             harness.DeployLater("@name('s0') " + DistinctPattern(X) + ";\n");
 
             harness.SendPending(Make(X, "a", 1), () => SendChanges(harness, 1));
@@ -1283,6 +1289,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             private readonly EPRuntime _runtime;
             private readonly AllocationListener _allocations = new AllocationListener();
             private EPEventService _events;
+            private string _deploymentId;
 
             public Harness(bool prioritized)
             {
@@ -1315,6 +1322,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 var compiled = EPCompilerProvider.Compiler.Compile(module, new CompilerArguments(_configuration));
                 var deployment = _runtime.DeploymentService.Deploy(compiled);
                 Listen(deployment);
+                _deploymentId = deployment.DeploymentId;
                 if (watchAllocations) {
                     // registered with the context before the deployment can be moved to a stage
                     _runtime.ContextPartitionService.AddContextPartitionStateListener(
@@ -1330,6 +1338,12 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                     stage.Stage(new List<string> { deployment.DeploymentId });
                     _events = stage.EventService;
                 }
+            }
+
+            /// <summary>The number of running partitions of the context of the first deployment.</summary>
+            public long PartitionCount()
+            {
+                return _runtime.ContextPartitionService.GetContextPartitionCount(_deploymentId, "Ctx");
             }
 
             /// <summary>Deploys statements that use what the first deployment made public, into the runtime.</summary>
