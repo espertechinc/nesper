@@ -9,6 +9,9 @@ Unreleased changes
 	* Opt-in compile cache (ConfigurationCompiler.Cache): reuses an earlier compile of the same input whose recorded dependencies still match, across processes. Off by default. It can be configured in code or in the XML configuration (<cache enabled="..." directory="..."/> in the compiler section).
 	* These are NEsper additions with no Java Esper counterpart; see docs/articles/compile-cache.md.
 	* SystemTimerFactory works on operating systems other than Windows, where creating a timer used to throw: its 10 ms base tick comes from a background thread there. On Windows it still uses the multimedia timer.
+	* Fixed: a stateless statement in a context could lose an event that another thread sent while its partition was starting, from an event stream (with a NullReferenceException) and from a named window (without an exception). Such an event now waits until the partition has started. This guard is a deliberate difference from Java Esper.
+	* Fixed: with several threads sending events, a stateless statement with "order by" or with a contained-event selection of two or more levels could lose events or output wrong rows, also in a context partition that has long been running.
+	* Fixed: a stateless statement in a context that reads a table could fail with a NullReferenceException while its partition was starting or ending.
 
 Changes in version 5.3.0
 ------------------------

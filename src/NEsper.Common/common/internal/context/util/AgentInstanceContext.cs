@@ -27,6 +27,7 @@ using com.espertech.esper.common.@internal.epl.resultset.core;
 using com.espertech.esper.common.@internal.epl.rowrecog.state;
 using com.espertech.esper.common.@internal.epl.script.core;
 using com.espertech.esper.common.@internal.epl.table.core;
+using com.espertech.esper.common.@internal.epl.table.strategy;
 using com.espertech.esper.common.@internal.epl.variable.core;
 using com.espertech.esper.common.@internal.@event.avro;
 using com.espertech.esper.common.@internal.@event.core;
@@ -195,6 +196,12 @@ namespace com.espertech.esper.common.@internal.context.util
         public string RuntimeURI => StatementContext.RuntimeURI;
 
         public int AgentInstanceId => EpStatementAgentInstanceHandle.AgentInstanceId;
+
+        /// <summary>
+        ///     The table access strategies of this partition by table access number, for a stateless statement
+        ///     that reads a table; null for any other statement.
+        /// </summary>
+        public ExprTableEvalStrategy[] StatelessTableAccesses { get; set; }
 
         public IReaderWriterLock AgentInstanceLock => EpStatementAgentInstanceHandle.StatementAgentInstanceLock;
 

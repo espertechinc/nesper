@@ -41,6 +41,11 @@ namespace com.espertech.esper.common.@internal.context.util
             this.tableExprEvaluatorContext = tableExprEvaluatorContext;
         }
 
+        /// <summary>
+        ///     The context that this context adds the table access to.
+        /// </summary>
+        public ExprEvaluatorContext WrappedContext => context;
+
         public virtual object FilterReboolConstant {
             get => null;
             set { }

@@ -167,7 +167,10 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 				var statement = new ContextControllerStatementDesc(lightweight, contextMergeView);
 
 				// assignments before add-statement, since add-statement creates context partitions which may preload
-				lightweight.StatementContext.StatementAIFactoryProvider.Assign(new StatementAIFactoryAssignmentContext(statementAIResourceRegistry));
+				lightweight.StatementContext.StatementAIFactoryProvider.Assign(
+					new StatementAIFactoryAssignmentContext(
+						statementAIResourceRegistry,
+						lightweight.StatementContext.IsStatelessSelect));
 
 				// add statement
 				epRuntime.ServicesContext.ContextManagementService.AddStatement(contextDeploymentId, contextName, statement, recovery);

@@ -20,10 +20,26 @@ namespace com.espertech.esper.common.@internal.context.module
     public class StatementAIFactoryAssignmentContext : StatementAIFactoryAssignments
     {
         private readonly StatementAIResourceRegistry registry;
+        private readonly bool isStateless;
 
         public StatementAIFactoryAssignmentContext(StatementAIResourceRegistry registry)
+            : this(registry, false)
+        {
+        }
+
+        /// <summary>
+        ///     Ctor.
+        /// </summary>
+        /// <param name="registry">the statement's registry</param>
+        /// <param name="isStateless">
+        ///     true for a stateless statement, whose table reads use the strategies of the partition they run in
+        /// </param>
+        public StatementAIFactoryAssignmentContext(
+            StatementAIResourceRegistry registry,
+            bool isStateless)
         {
             this.registry = registry;
+            this.isStateless = isStateless;
         }
 
         public AggregationService AggregationResultFuture => registry.AgentInstanceAggregationService;
@@ -56,7 +72,10 @@ namespace com.espertech.esper.common.@internal.context.module
 
         public ExprTableEvalStrategy GetTableAccess(int tableAccessNumber)
         {
-            return registry.AgentInstanceTableAccesses.Get(tableAccessNumber);
+            ExprTableEvalStrategy tableAccess = registry.AgentInstanceTableAccesses.Get(tableAccessNumber);
+            return isStateless
+                ? new AIRegistryTableAccessStateless(tableAccess, tableAccessNumber)
+                : tableAccess;
         }
     }
 } // end of namespace
