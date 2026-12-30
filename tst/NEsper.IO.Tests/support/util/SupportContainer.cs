@@ -6,6 +6,9 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
+using System;
+using System.IO;
+
 using com.espertech.esper.compat;
 using com.espertech.esper.container;
 
@@ -33,11 +36,13 @@ namespace com.espertech.esperio.support.util
         private static IContainer CreateContainer()
         {
             var container = ContainerExtensions.CreateDefaultContainer(false);
+            var baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
             container.Register<IResourceManager>(
-                xx => new DefaultResourceManager(true,
-                    @"..\..\..\etc",
-                    @"..\..\..\..\etc",
-                    @"..\..\..\..\..\etc"),
+                xx => new DefaultResourceManager(
+                    true,
+                    Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "..", "etc")),
+                    Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "..", "..", "etc")),
+                    Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "..", "..", "..", "etc"))),
                 Lifespan.Singleton);
 
             container
