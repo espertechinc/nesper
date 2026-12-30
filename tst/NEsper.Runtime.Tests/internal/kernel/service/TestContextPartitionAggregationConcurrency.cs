@@ -114,10 +114,10 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                     break;
                 default:
                     context = "create context Ctx " +
-                              "context Outer start @now end SupportPartitionNever, " +
-                              "context Inner initiated by SupportPartitionStart as s " +
+                              "context Outer1 start @now end SupportPartitionNever, " +
+                              "context Inner1 initiated by SupportPartitionStart as s " +
                               "terminated by SupportPartitionEnd(Key = s.Key);\n";
-                    filter = "(Key = context.Inner.s.Key)";
+                    filter = "(Key = context.Inner1.s.Key)";
                     break;
             }
 
@@ -228,7 +228,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
                             return n == 1 ? Single(null) : Single(numBase + n - 1 + i);
                         });
-                return new[] { Single(n) }.Concat(values).ToArray();
+                // count(*) counts the events in the window, which holds two for prior and prev
+                var count = kind == ReadKind.Table ? n : Math.Min(n, 2);
+                return new[] { Single(count) }.Concat(values).ToArray();
             };
 
             RunLoad(
