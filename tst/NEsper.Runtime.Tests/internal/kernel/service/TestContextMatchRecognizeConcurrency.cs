@@ -35,8 +35,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
         private const string NESTED =
             "create context Ctx " +
-            "context Outer start @now, " +
-            "context Inner initiated by PartitionStart as s terminated by PartitionEnd(K = s.K);\n";
+            "context CtxOuter start @now, " +
+            "context CtxInner initiated by PartitionStart as s terminated by PartitionEnd(K = s.K);\n";
 
         [Test]
         [TestCase("initiated")]
@@ -83,7 +83,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                     break;
                 case "nested":
                     scenario.Context = NESTED;
-                    from = "Item(K = context.Inner.s.K)";
+                    from = "Item(K = context.CtxInner.s.K)";
                     scenario.StartsPartitions = true;
                     break;
                 default:
@@ -113,7 +113,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         public void EveryMatchThatUsesPrevIsOutputWhileOtherPartitionsStartAndEnd(string context)
         {
             var nested = context == "nested";
-            var from = nested ? "Item(K = context.Inner.s.K)" : "Item(K = context.s.K)";
+            var from = nested ? "Item(K = context.CtxInner.s.K)" : "Item(K = context.s.K)";
 
             // each condition holds when the event before has the id before
             var conditions = string.Join(
