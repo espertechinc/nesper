@@ -45,7 +45,8 @@ namespace com.espertech.esper.common.@internal.context.airegistry
             AgentInstanceAggregationService.DeassignService(agentInstanceId);
             if (AgentInstancePriorEvalStrategies != null) {
                 foreach (var prior in AgentInstancePriorEvalStrategies) {
-                    prior.DeassignService(agentInstanceId);
+                    // null for a stream that does not use 'prior'
+                    prior?.DeassignService(agentInstanceId);
                 }
             }
 
@@ -57,7 +58,8 @@ namespace com.espertech.esper.common.@internal.context.airegistry
 
             if (AgentInstancePreviousGetterStrategies != null) {
                 foreach (var previous in AgentInstancePreviousGetterStrategies) {
-                    previous.DeassignService(agentInstanceId);
+                    // null for a stream that does not use 'prev'
+                    previous?.DeassignService(agentInstanceId);
                 }
             }
 
