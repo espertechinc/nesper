@@ -14,6 +14,7 @@ using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.bytecodemodel.@base;
 using com.espertech.esper.common.@internal.bytecodemodel.model.expression;
 using com.espertech.esper.common.@internal.epl.expression.codegen;
+using com.espertech.esper.common.@internal.epl.expression.visitor;
 using com.espertech.esper.common.@internal.settings;
 using com.espertech.esper.common.@internal.type;
 using com.espertech.esper.common.@internal.util;
@@ -120,7 +121,22 @@ namespace com.espertech.esper.common.@internal.epl.expression.core
             ExprNode node,
             bool ignoreStreamPrefix)
         {
-            return node is ExprSubstitutionNode;
+            // Two parameters without a name count as equal, so that an expression that a statement repeats, such as
+            // in order-by, is recognized. Where they must be told apart use HasUnnamedParameter.
+            return node is ExprSubstitutionNode other && OptionalName == other.OptionalName;
+        }
+
+        /// <summary>
+        /// Returns true if the expression contains a substitution parameter that has no name. Each of these has a
+        /// value of its own, although <see cref="EqualsNode"/> does not tell them apart.
+        /// </summary>
+        /// <param name="expression">expression to search, including parameters of functions and scripts</param>
+        /// <returns>indicator</returns>
+        public static bool HasUnnamedParameter(ExprNode expression)
+        {
+            var visitor = new UnnamedParameterVisitor();
+            expression.Accept(visitor);
+            return visitor.IsFound;
         }
 
         public CodegenExpression EvaluateCodegen(
@@ -179,6 +195,23 @@ namespace com.espertech.esper.common.@internal.epl.expression.core
                         writer.Write("?");
                     }
                 };
+            }
+        }
+
+        private class UnnamedParameterVisitor : ExprNodeVisitor
+        {
+            public bool IsFound { get; private set; }
+
+            public bool IsWalkDeclExprParam => true;
+
+            public bool IsVisit(ExprNode exprNode)
+            {
+                return !IsFound;
+            }
+
+            public void Visit(ExprNode exprNode)
+            {
+                IsFound = exprNode is ExprSubstitutionNode { OptionalName: null };
             }
         }
     }

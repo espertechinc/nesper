@@ -163,7 +163,7 @@ namespace com.espertech.esper.common.@internal.epl.expression.ops
                 return false;
             }
 
-            return other.IsNotEquals == _isNotEquals;
+            return other.IsNotEquals == _isNotEquals && other.IsIs == _isIs;
         }
 
         public bool IsNotEquals => _isNotEquals;

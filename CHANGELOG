@@ -13,6 +13,7 @@ Unreleased changes
 	* Fixed: with several threads sending events, a stateless statement with "order by" or with a contained-event selection of two or more levels could lose events or output wrong rows, also in a context partition that has long been running.
 	* Fixed: a stateless statement in a context that reads a table could fail with a NullReferenceException while its partition was starting or ending.
 	* match_recognize: aggregations in measures give the right values when several context partitions run at once; two different aggregations over similar expressions, such as sum(B.N+1) and sum(B.N+2), each give their own value; and a pattern that uses prev no longer loses matches while other context partitions start and end.
+	* Expressions that differ only in is or =, in whether a range such as [10:50] includes its ends, in the order of the columns of new {...}, or in the name of a substitution parameter no longer count as equal, and neither do two script calls that each have a substitution parameter without a name, so each gets its own value. This holds in every statement, not only in match_recognize. A statement that repeats an expression with such a difference in order by or grouping, which used to compile, may no longer compile, and a parameter that was merged with another one now needs a value at deployment.
 
 Changes in version 5.3.0
 ------------------------

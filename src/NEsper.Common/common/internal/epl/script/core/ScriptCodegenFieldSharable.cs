@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Linq;
 
 using com.espertech.esper.common.@internal.bytecodemodel.@base;
 using com.espertech.esper.common.@internal.bytecodemodel.model.expression;
@@ -61,7 +62,13 @@ namespace com.espertech.esper.common.@internal.epl.script.core
                 return false;
             }
 
-            return _scriptName.Equals(that._scriptName);
+            if (!_scriptName.Equals(that._scriptName)) {
+                return false;
+            }
+
+            // two calls that each have a parameter without a name have two values for it
+            return ReferenceEquals(_scriptDescriptor, that._scriptDescriptor) ||
+                   !_parameters.Any(ExprSubstitutionNode.HasUnnamedParameter);
         }
 
         public override int GetHashCode()
