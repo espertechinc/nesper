@@ -6,6 +6,7 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 using com.espertech.esper.common.@internal.epl.expression.core;
@@ -21,7 +22,8 @@ namespace com.espertech.esper.common.@internal.context.airegistry
 
         protected internal AIRegistryRowRecogPreviousStrategyMap()
         {
-            services = new Dictionary<int, RowRecogPreviousStrategy>();
+            // partitions look up their strategy while other partitions start and end
+            services = new ConcurrentDictionary<int, RowRecogPreviousStrategy>(1, 31);
         }
 
         public void AssignService(
