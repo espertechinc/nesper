@@ -129,6 +129,21 @@ namespace com.espertech.esper.common.@internal.context.aifactory.select
             var preloadList = new List<StatementAgentInstancePreload>();
             var numStreams = viewableActivators.Length;
 
+            // Start table-access. This comes before the activation, since a table read in the filter of the stream
+            // can run as soon as the filter is live.
+            var tableAccessEvals =
+                ExprTableEvalHelperStart.StartTableAccess(tableAccesses, agentInstanceContext);
+            if (agentInstanceContext.StatementContext.IsStatelessSelect && tableAccessEvals.Count > 0) {
+                // A stateless statement has no lock to keep the end of the partition apart from a sender that is
+                // still inside the statement, so the sender finds the strategies in its own partition.
+                var strategies = new ExprTableEvalStrategy[tableAccessEvals.Count];
+                foreach (var entry in tableAccessEvals) {
+                    strategies[entry.Key] = entry.Value;
+                }
+
+                agentInstanceContext.StatelessTableAccesses = strategies;
+            }
+
             // root activations
             var activationResults = new ViewableActivationResult[numStreams];
             var eventStreamParentViewable = new Viewable[numStreams];
@@ -196,10 +211,6 @@ namespace com.espertech.esper.common.@internal.context.aifactory.select
                 agentInstanceContext,
                 stopCallbacks,
                 isRecoveringResilient);
-
-            // start table-access
-            var tableAccessEvals =
-                ExprTableEvalHelperStart.StartTableAccess(tableAccesses, agentInstanceContext);
 
             // result-set-processing
             var processorPair =
@@ -405,8 +416,10 @@ namespace com.espertech.esper.common.@internal.context.aifactory.select
                 finalView = v;
             }
 
-            // for ordered deliver without output limit/buffer
-            if (orderByWithoutOutputRateLimit) {
+            // For ordered deliver without output limit/buffer. The view gathers what several streams or callbacks
+            // deliver for one event. A stateless statement has one stream that delivers everything in one update, and
+            // it runs without a lock, so that senders on several threads would lose events in a shared buffer.
+            if (orderByWithoutOutputRateLimit && !agentInstanceContext.StatementContext.IsStatelessSelect) {
                 var bf = new SingleStreamDispatchView();
                 if (dispatches == null) {
                     dispatches = new ArrayDeque<EPStatementDispatch>();

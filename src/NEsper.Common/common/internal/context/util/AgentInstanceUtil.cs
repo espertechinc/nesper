@@ -224,11 +224,19 @@ namespace com.espertech.esper.common.@internal.context.util
         {
             var statementContext = statement.Lightweight.StatementContext;
 
-            // create handle that comtains lock for use in scheduling and filter callbacks
-            var @lock =
-                statementContext.StatementAIFactoryProvider.Factory.ObtainAgentInstanceLock(
+            // A stateless statement runs without a lock. Its filter or named window consumer is live before its views
+            // are connected, so an event that another thread sends in between would meet a half-connected statement
+            // and be lost. Therefore its partition has a lock until it has started: the event waits and is then
+            // delivered. Java Esper does not guard against this; the difference is deliberate.
+            // This is only for stateless statements and not for every statement without a lock: a subquery in the
+            // stream's filter takes this lock while filters are matched, which can deadlock with the start.
+            var @lock = statementContext.IsStatelessSelect
+                ? new StatementAgentInstanceLockStartOnly()
+                : statementContext.StatementAIFactoryProvider.Factory.ObtainAgentInstanceLock(
                     statementContext,
                     agentInstanceId);
+
+            // create handle that comtains lock for use in scheduling and filter callbacks
             var agentInstanceHandle =
                 new EPStatementAgentInstanceHandle(statementContext.EpStatementHandle, agentInstanceId, @lock);
 

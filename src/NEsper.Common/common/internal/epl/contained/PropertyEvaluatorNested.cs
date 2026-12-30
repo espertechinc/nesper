@@ -24,7 +24,6 @@ namespace com.espertech.esper.common.@internal.epl.contained
     public class PropertyEvaluatorNested : PropertyEvaluator
     {
         private ContainedEventEval[] containedEventEvals;
-        private EventBean[] eventsPerStream;
         private string[] expressionTexts;
         private bool[] fragmentEventTypeIsIndexed;
         private ExprEvaluator[] whereClauses;
@@ -35,11 +34,6 @@ namespace com.espertech.esper.common.@internal.epl.contained
             set => containedEventEvals = value;
         }
 
-        public EventBean[] EventsPerStream {
-            get => eventsPerStream;
-            set => eventsPerStream = value;
-        }
-
         public string[] ExpressionTexts {
             get => expressionTexts;
             set => expressionTexts = value;
@@ -47,10 +41,7 @@ namespace com.espertech.esper.common.@internal.epl.contained
 
         public bool[] FragmentEventTypeIsIndexed {
             get => fragmentEventTypeIsIndexed;
-            set {
-                fragmentEventTypeIsIndexed = value;
-                eventsPerStream = new EventBean[fragmentEventTypeIsIndexed.Length + 1];
-            }
+            set => fragmentEventTypeIsIndexed = value;
         }
 
         public ExprEvaluator[] WhereClauses {
@@ -63,8 +54,11 @@ namespace com.espertech.esper.common.@internal.epl.contained
             ExprEvaluatorContext exprEvaluatorContext)
         {
             var resultEvents = new ArrayDeque<EventBean>();
+
+            // local, since several threads can send to a statement at the same time
+            var eventsPerStream = new EventBean[fragmentEventTypeIsIndexed.Length + 1];
             eventsPerStream[0] = theEvent;
-            PopulateEvents(theEvent, 0, resultEvents, exprEvaluatorContext);
+            PopulateEvents(theEvent, 0, eventsPerStream, resultEvents, exprEvaluatorContext);
             if (resultEvents.IsEmpty()) {
                 return null;
             }
@@ -95,7 +89,6 @@ namespace com.espertech.esper.common.@internal.epl.contained
         public void SetFragmentEventTypeIsIndexed(bool[] fragmentEventTypeIsIndexed)
         {
             this.fragmentEventTypeIsIndexed = fragmentEventTypeIsIndexed;
-            eventsPerStream = new EventBean[fragmentEventTypeIsIndexed.Length + 1];
         }
 
         public void SetWhereClauses(ExprEvaluator[] whereClauses)
@@ -116,6 +109,7 @@ namespace com.espertech.esper.common.@internal.epl.contained
         private void PopulateEvents(
             EventBean branch,
             int level,
+            EventBean[] eventsPerStream,
             ICollection<EventBean> events,
             ExprEvaluatorContext exprEvaluatorContext)
         {
@@ -149,14 +143,14 @@ namespace com.espertech.esper.common.@internal.epl.contained
                                         whereClauses[level],
                                         eventsPerStream,
                                         exprEvaluatorContext)) {
-                                    PopulateEvents(next, level + 1, events, exprEvaluatorContext);
+                                    PopulateEvents(next, level + 1, eventsPerStream, events, exprEvaluatorContext);
                                 }
                             }
                         }
                         else {
                             foreach (var next in fragments) {
                                 eventsPerStream[level + 1] = next;
-                                PopulateEvents(next, level + 1, events, exprEvaluatorContext);
+                                PopulateEvents(next, level + 1, eventsPerStream, events, exprEvaluatorContext);
                             }
                         }
                     }
@@ -184,12 +178,12 @@ namespace com.espertech.esper.common.@internal.epl.contained
                                     whereClauses[level],
                                     eventsPerStream,
                                     exprEvaluatorContext)) {
-                                PopulateEvents(fragment, level + 1, events, exprEvaluatorContext);
+                                PopulateEvents(fragment, level + 1, eventsPerStream, events, exprEvaluatorContext);
                             }
                         }
                         else {
                             eventsPerStream[level + 1] = fragment;
-                            PopulateEvents(fragment, level + 1, events, exprEvaluatorContext);
+                            PopulateEvents(fragment, level + 1, eventsPerStream, events, exprEvaluatorContext);
                         }
                     }
                 }
