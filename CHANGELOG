@@ -15,6 +15,7 @@ Unreleased changes
 	* Cancelling a running data flow no longer ends the process. The interrupt that EPDataFlowInstance.Cancel() uses to stop a source could be raised after the source had ended or failed, on the data flow's thread (Start) or later on the application's thread (Run).
 	* EPDataFlowInstance.Run() no longer returns, or throws, with an interrupt of Cancel() pending on the calling thread. GraphSourceRunnable.Run() of a captive data flow no longer passes on an interrupt that is raised in a completion listener or in the application's exception handler.
 	* A running data flow that is cancelled ends in the state CANCELLED, never COMPLETE.
+	* NEsper.Scripting.ClearScript brings the native V8 library for linux-x64, so JavaScript expressions work there without a further package reference.
 
 Changes in version 5.3.0
 ------------------------
