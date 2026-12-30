@@ -42,7 +42,7 @@ using com.espertech.esper.runtime.@internal.statementlifesvc;
 using static com.espertech.esper.runtime.@internal.kernel.service.EPEventServiceHelper;
 using static com.espertech.esper.runtime.@internal.kernel.service.EPEventServiceImpl;
 
-using EPStatementAgentInstanceHandleComparer = com.espertech.esper.runtime.@internal.kernel.service.EPStatementAgentInstanceHandleComparer; // MAX_FILTER_FAULT_COUNT
+using EPStatementAgentInstanceHandleComparer = com.espertech.esper.runtime.@internal.kernel.service.EPStatementAgentInstanceHandleComparer;
 
 namespace com.espertech.esper.runtime.@internal.kernel.stage
 {
@@ -597,7 +597,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 							new RouteUnitSingleStaged(this, handleCallback, theEvent, version));
 					}
 					else {
-						ProcessStatementFilterSingle(handle, handleCallback, theEvent, version, 0);
+						ProcessStatementFilterSingle(handle, handleCallback, theEvent, version);
 					}
 				}
 			}
@@ -627,7 +627,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 							new RouteUnitMultipleStaged(this, callbackList, theEvent, handle, version));
 					}
 					else {
-						ProcessStatementFilterMultiple(handle, callbackList, theEvent, version, 0);
+						ProcessStatementFilterMultiple(handle, callbackList, theEvent, version);
 					}
 				}
 
@@ -648,7 +648,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 			long version)
 		{
 			return PerformanceMetricsHelper.Call(
-				() => ProcessStatementFilterSingle(handle, handleCallback, theEvent, version, 0));
+				() => ProcessStatementFilterSingle(handle, handleCallback, theEvent, version));
 		}
 
 		// Separate from ProcessMatches for the same reason.
@@ -659,7 +659,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 			long version)
 		{
 			return PerformanceMetricsHelper.Call(
-				() => ProcessStatementFilterMultiple(handle, callbackList, theEvent, version, 0));
+				() => ProcessStatementFilterMultiple(handle, callbackList, theEvent, version));
 		}
 
 		/// <summary>
@@ -669,14 +669,25 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 		/// <param name="callbackList">object containing callbacks</param>
 		/// <param name="theEvent">to process</param>
 		/// <param name="version">filter version</param>
-		/// <param name="filterFaultCount">filter fault count</param>
 		public void ProcessStatementFilterMultiple(
 			EPStatementAgentInstanceHandle handle,
 			object callbackList,
 			EventBean theEvent,
-			long version,
-			int filterFaultCount)
+			long version)
 		{
+			if (ProcessMultiple(handle, callbackList, theEvent, version, false) == FilterMatchOutcome.STALE) {
+				EvaluateAfterRelease(handle, theEvent);
+			}
+		}
+
+		private FilterMatchOutcome ProcessMultiple(
+			EPStatementAgentInstanceHandle handle,
+			object callbackList,
+			EventBean theEvent,
+			long version,
+			bool isReevaluation)
+		{
+			var outcome = FilterMatchOutcome.DELIVERED;
 			if (InstrumentationHelper.ENABLED) {
 				InstrumentationHelper.Get().QEventCP(theEvent, handle, specificServices.SchedulingService.Time);
 			}
@@ -688,13 +699,17 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				}
 
 				if (!handle.IsCurrentFilter(version)) {
-					var handled = false;
-					if (handle.FilterFaultHandler != null) {
-						handled = handle.FilterFaultHandler.HandleFilterFault(theEvent, version);
-					}
-
-					if (!handled && filterFaultCount < MAX_FILTER_FAULT_COUNT) {
-						HandleFilterFault(handle, theEvent, filterFaultCount);
+					outcome = FilterMatchOutcome.HANDLED;
+					if (handle.FilterFaultHandler == null || !handle.FilterFaultHandler.HandleFilterFault(theEvent, version)) {
+						if (isReevaluation || handle.IsDestroyed) {
+							// the caller evaluates again, after the lock is released
+							outcome = FilterMatchOutcome.STALE;
+						}
+						else {
+							// The lock of a live partition stays held, so that no other thread changes the
+							// partition, or allocates one for this event, before the event is evaluated again.
+							EvaluateUntilCurrent(handle, theEvent);
+						}
 					}
 				}
 				else {
@@ -724,6 +739,8 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 					InstrumentationHelper.Get().AEventCP();
 				}
 			}
+
+			return outcome;
 		}
 
 		/// <summary>
@@ -733,14 +750,25 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 		/// <param name="handleCallback">callback</param>
 		/// <param name="theEvent">event to indicate</param>
 		/// <param name="version">filter version</param>
-		/// <param name="filterFaultCount">filter fault count</param>
 		public void ProcessStatementFilterSingle(
 			EPStatementAgentInstanceHandle handle,
 			EPStatementHandleCallbackFilter handleCallback,
 			EventBean theEvent,
-			long version,
-			int filterFaultCount)
+			long version)
 		{
+			if (ProcessSingle(handle, handleCallback, theEvent, version, false) == FilterMatchOutcome.STALE) {
+				EvaluateAfterRelease(handle, theEvent);
+			}
+		}
+
+		private FilterMatchOutcome ProcessSingle(
+			EPStatementAgentInstanceHandle handle,
+			EPStatementHandleCallbackFilter handleCallback,
+			EventBean theEvent,
+			long version,
+			bool isReevaluation)
+		{
+			var outcome = FilterMatchOutcome.DELIVERED;
 			if (InstrumentationHelper.ENABLED) {
 				InstrumentationHelper.Get().QEventCP(theEvent, handle, specificServices.SchedulingService.Time);
 			}
@@ -752,13 +780,17 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				}
 
 				if (!handle.IsCurrentFilter(version)) {
-					var handled = false;
-					if (handle.FilterFaultHandler != null) {
-						handled = handle.FilterFaultHandler.HandleFilterFault(theEvent, version);
-					}
-
-					if (!handled && filterFaultCount < MAX_FILTER_FAULT_COUNT) {
-						HandleFilterFault(handle, theEvent, filterFaultCount);
+					outcome = FilterMatchOutcome.HANDLED;
+					if (handle.FilterFaultHandler == null || !handle.FilterFaultHandler.HandleFilterFault(theEvent, version)) {
+						if (isReevaluation || handle.IsDestroyed) {
+							// the caller evaluates again, after the lock is released
+							outcome = FilterMatchOutcome.STALE;
+						}
+						else {
+							// The lock of a live partition stays held, so that no other thread changes the
+							// partition, or allocates one for this event, before the event is evaluated again.
+							EvaluateUntilCurrent(handle, theEvent);
+						}
 					}
 				}
 				else {
@@ -781,44 +813,116 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 					InstrumentationHelper.Get().AEventCP();
 				}
 			}
+
+			return outcome;
 		}
 
-		protected void HandleFilterFault(
+		/// <summary>
+		/// Evaluates the filters of a statement again for an event that was matched before the filters changed, and
+		/// processes the matches, until none of them is stale.
+		/// <para />
+		/// This differs from Esper for Java on purpose. Esper for Java gives up after 10 evaluations and drops the
+		/// event without an error; here the event is evaluated until it is current, because a partition that restarts
+		/// often must not lose events. It is a loop, so that neither the stack nor the locks held grow with the
+		/// number of filter changes: each match is processed under its own lock, released before the next.
+		/// </summary>
+		/// <param name="faultingHandle">handle whose match was stale</param>
+		/// <param name="theEvent">to process</param>
+		private void EvaluateUntilCurrent(
 			EPStatementAgentInstanceHandle faultingHandle,
-			EventBean theEvent,
-			int filterFaultCount)
+			EventBean theEvent)
 		{
-			var callbacksForStatement = new ArrayDeque<FilterHandle>();
-			var version = specificServices.FilterService.Evaluate(
-				theEvent,
-				callbacksForStatement,
-				faultingHandle.StatementId,
-				_threadLocals.GetOrCreate().ExprEvaluatorContext);
+			var matches = new ArrayDeque<FilterHandle>();
+			var delivered = new List<KeyValuePair<EPStatementAgentInstanceHandle, FilterHandleCallback>>();
 
-			if (callbacksForStatement.Count == 1) {
-				var handleCallback = (EPStatementHandleCallbackFilter) callbacksForStatement.First;
-				ProcessStatementFilterSingle(handleCallback.AgentInstanceHandle, handleCallback, theEvent, version, filterFaultCount + 1);
-				return;
-			}
+			// By handle, the callbacks that are still due the event. The first evaluation from which a handle gets a
+			// delivery decides them: a filter that appears later was added by that delivery or by a change that comes
+			// after it, and must not get the event. By reference, since a new partition may reuse the id of an ended one.
+			IDictionary<EPStatementAgentInstanceHandle, ISet<FilterHandleCallback>> due = null;
 
-			if (callbacksForStatement.IsEmpty()) {
-				return;
-			}
+			long? previousVersion = null;
+			while (true) {
+				matches.Clear();
+				delivered.Clear();
+				var version = specificServices.FilterService.Evaluate(
+					theEvent,
+					matches,
+					faultingHandle.StatementId,
+					_threadLocals.GetOrCreate().ExprEvaluatorContext);
 
-			IDictionary<EPStatementAgentInstanceHandle, object> stmtCallbacks;
-			if (_isPrioritized) {
-				stmtCallbacks = new SortedDictionary<EPStatementAgentInstanceHandle, object>(
-					EPStatementAgentInstanceHandleComparer.INSTANCE);
-			}
-			else {
-				stmtCallbacks = new Dictionary<EPStatementAgentInstanceHandle, object>();
-			}
+				var staleHandle = ProcessEvaluated(matches, theEvent, version, due, delivered);
+				if (staleHandle == null) {
+					return;
+				}
 
-			foreach (var filterHandle in callbacksForStatement) {
+				if (version == previousVersion) {
+					// The filters did not change since the previous evaluation, so another one cannot differ. Checked
+					// after processing, as the filter version check corrects a rolled-over version on the first look.
+					Log.Warn(
+						"Event not delivered to statement '" + staleHandle.StatementHandle.StatementName +
+						"' of deployment '" + staleHandle.StatementHandle.DeploymentId +
+						"' context partition " + staleHandle.AgentInstanceId +
+						": a filter remains registered that is not current");
+					return;
+				}
+
+				previousVersion = version;
+
+				foreach (var delivery in delivered) {
+					due ??= new Dictionary<EPStatementAgentInstanceHandle, ISet<FilterHandleCallback>>(ReferenceEqualityComparer.Instance);
+					if (!due.TryGetValue(delivery.Key, out var callbacks)) {
+						callbacks = new HashSet<FilterHandleCallback>(ReferenceEqualityComparer.Instance);
+						due[delivery.Key] = callbacks;
+
+						// no callback means that all matches of the handle were delivered together
+						if (delivery.Value != null) {
+							foreach (var filterHandle in matches) {
+								var match = (EPStatementHandleCallbackFilter) filterHandle;
+								if (ReferenceEquals(match.AgentInstanceHandle, delivery.Key)) {
+									callbacks.Add(match.FilterCallback);
+								}
+							}
+						}
+					}
+
+					callbacks.Remove(delivery.Value);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Processes the matches of one evaluation of a statement's filters.
+		/// </summary>
+		/// <param name="matches">matches for the statement</param>
+		/// <param name="theEvent">to process</param>
+		/// <param name="version">filter version of the evaluation</param>
+		/// <param name="due">callbacks still due the event, for handles that had a delivery before, or null</param>
+		/// <param name="delivered">receives the deliveries; the callback is null for all matches of the handle</param>
+		/// <returns>a handle whose match is stale, or null if there is none</returns>
+		private EPStatementAgentInstanceHandle ProcessEvaluated(
+			ArrayDeque<FilterHandle> matches,
+			EventBean theEvent,
+			long version,
+			IDictionary<EPStatementAgentInstanceHandle, ISet<FilterHandleCallback>> due,
+			ICollection<KeyValuePair<EPStatementAgentInstanceHandle, FilterHandleCallback>> delivered)
+		{
+			EPStatementAgentInstanceHandle staleHandle = null;
+			IDictionary<EPStatementAgentInstanceHandle, object> stmtCallbacks = null;
+
+			foreach (var filterHandle in matches) {
 				var handleCallback = (EPStatementHandleCallbackFilter) filterHandle;
 				var handle = handleCallback.AgentInstanceHandle;
 
-				if (handle.IsCanSelfJoin || _isPrioritized) {
+				if (matches.Count > 1 && (handle.IsCanSelfJoin || _isPrioritized)) {
+					if (stmtCallbacks == null) {
+						if (_isPrioritized) {
+							stmtCallbacks = new SortedDictionary<EPStatementAgentInstanceHandle, object>(EPStatementAgentInstanceHandleComparer.INSTANCE);
+						}
+						else {
+							stmtCallbacks = new Dictionary<EPStatementAgentInstanceHandle, object>();
+						}
+					}
+
 					var callbacks = stmtCallbacks.Get(handle);
 					if (callbacks == null) {
 						stmtCallbacks.Put(handle, handleCallback.FilterCallback);
@@ -837,22 +941,57 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 					continue;
 				}
 
-				ProcessStatementFilterSingle(handle, handleCallback, theEvent, version, filterFaultCount + 1);
+				if (due != null && due.TryGetValue(handle, out var dueCallbacks) && !dueCallbacks.Contains(handleCallback.FilterCallback)) {
+					continue;
+				}
+
+				var outcome = ProcessSingle(handle, handleCallback, theEvent, version, true);
+				if (outcome == FilterMatchOutcome.STALE) {
+					staleHandle = handle;
+				}
+				else if (outcome == FilterMatchOutcome.DELIVERED) {
+					delivered.Add(new KeyValuePair<EPStatementAgentInstanceHandle, FilterHandleCallback>(handle, handleCallback.FilterCallback));
+				}
 			}
 
-			if (stmtCallbacks.IsEmpty()) {
-				return;
+			if (stmtCallbacks == null) {
+				return staleHandle;
 			}
 
 			foreach (var entry in stmtCallbacks) {
 				var handle = entry.Key;
-				var callbackList = entry.Value;
 
-				ProcessStatementFilterMultiple(handle, callbackList, theEvent, version, filterFaultCount + 1);
+				// matches that are processed together are delivered together, so that nothing is due after a delivery
+				if (due == null || !due.ContainsKey(handle)) {
+					var outcome = ProcessMultiple(handle, entry.Value, theEvent, version, true);
+					if (outcome == FilterMatchOutcome.STALE) {
+						staleHandle = handle;
+					}
+					else if (outcome == FilterMatchOutcome.DELIVERED) {
+						delivered.Add(new KeyValuePair<EPStatementAgentInstanceHandle, FilterHandleCallback>(handle, null));
+					}
+				}
 
 				if (_isPrioritized && handle.IsPreemptive) {
 					break;
 				}
+			}
+
+			return staleHandle;
+		}
+
+		/// <summary>
+		/// Evaluates a stale event again after the lock of an ended partition was released.
+		/// </summary>
+		private void EvaluateAfterRelease(
+			EPStatementAgentInstanceHandle endedHandle,
+			EventBean theEvent)
+		{
+			try {
+				EvaluateUntilCurrent(endedHandle, theEvent);
+			}
+			catch (Exception ex) {
+				_runtimeServices.ExceptionHandlingService.HandleException(ex, endedHandle, ExceptionHandlerExceptionType.PROCESS, theEvent);
 			}
 		}
 

@@ -49,7 +49,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.thread
         {
             try
             {
-                _epRuntime.ProcessStatementFilterMultiple(_handle, _callbackList, _theEvent, _filterVersion, 0);
+                _epRuntime.ProcessStatementFilterMultiple(_handle, _callbackList, _theEvent, _filterVersion);
 
                 _epRuntime.Dispatch();
 
