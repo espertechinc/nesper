@@ -17,7 +17,7 @@ using com.espertech.esper.runtime.client;
 
 namespace com.espertech.esper.regressionlib.support.multithread
 {
-    public class SendEventCallable : ICallable<bool>
+    public class SendEventCallable : ICallable<object>
     {
         private static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
         private readonly IEnumerator<object> events;
@@ -34,7 +34,7 @@ namespace com.espertech.esper.regressionlib.support.multithread
             this.events = events;
         }
 
-        public bool Call()
+        public object Call()
         {
             Log.Info(".call Thread " + Thread.CurrentThread.ManagedThreadId + " starting");
             try {
@@ -45,7 +45,7 @@ namespace com.espertech.esper.regressionlib.support.multithread
             }
             catch (Exception ex) {
                 Log.Error("Error in thread " + threadNum, ex);
-                return false;
+                return ex;
             }
 
             Log.Info(".call Thread " + Thread.CurrentThread.ManagedThreadId + " done");

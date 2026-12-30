@@ -66,7 +66,7 @@ namespace com.espertech.esper.regressionlib.suite.multithread
             var listener = new MTListener("mycount");
             env.Statement("s0").AddListener(listener);
 
-            var future = new IFuture<bool>[numThreads];
+            var future = new IFuture<object>[numThreads];
             for (var i = 0; i < numThreads; i++) {
                 future[i] = threadPool.Submit(
                     new SendEventCallable(

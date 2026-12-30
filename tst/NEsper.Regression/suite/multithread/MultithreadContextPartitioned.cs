@@ -74,7 +74,7 @@ namespace com.espertech.esper.regressionlib.suite.multithread
             var threadPool = Executors.NewFixedThreadPool(
                 numThreads,
                 new SupportThreadFactory(typeof(MultithreadContextPartitioned)).ThreadFactory);
-            var futures = new IFuture<bool>[numThreads];
+            var futures = new IFuture<object>[numThreads];
             var startTime = PerformanceObserver.MilliTime;
 
             for (var i = 0; i < numThreads; i++) {
