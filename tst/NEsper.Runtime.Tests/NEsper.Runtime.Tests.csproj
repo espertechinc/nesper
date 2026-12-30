@@ -45,10 +45,11 @@
     </ItemGroup>
 
     <!-- A reference builds one framework at a time, so only a build of the whole project writes the package that the
-         tests read. No other property is passed, which would make it a second build of the same files. -->
+         tests read. No other property is passed, which would make it a second build of the same files.
+         The package is written after the Build target: asking for Pack too makes each framework wait for it. -->
     <Target Name="CopyClearScriptPackage" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
         <MSBuild Projects="..\..\src\NEsper.Scripting.ClearScript\NEsper.Scripting.ClearScript.csproj"
-                 Targets="Build" RemoveProperties="TargetFramework" />
+                 Targets="Build;Pack" RemoveProperties="TargetFramework" />
         <Copy SourceFiles="..\..\src\NEsper.Scripting.ClearScript\bin\$(Configuration)\NEsper.Scripting.ClearScript.$(Version).nupkg"
               DestinationFiles="$(OutDir)packages-under-test\NEsper.Scripting.ClearScript.nupkg" />
     </Target>

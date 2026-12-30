@@ -115,14 +115,14 @@ namespace com.espertech.esper.runtime.dataflow
             switch (runCase) {
                 case RunCase.SourceEndsAfterTheCancel:
                     source.OnNext = op => {
-                        SpinUntil(() => op.Closing || CancelIsHeld());
+                        op.Require(() => op.Closing || CancelIsHeld());
                         op.End();
                     };
                     timeToCancel = () => source.Entered;
                     break;
                 case RunCase.SourceFailsAfterTheCancel:
                     source.OnNext = op => {
-                        SpinUntil(() => op.Closing || CancelIsHeld());
+                        op.Require(() => op.Closing || CancelIsHeld());
                         throw new SourceFailure();
                     };
                     timeToCancel = () => source.Entered;
@@ -130,7 +130,7 @@ namespace com.espertech.esper.runtime.dataflow
                 case RunCase.CancelWhileTheOperatorsClose:
                     source.OnNext = op => op.End();
                     // no wait in here: a wait would take the interrupt
-                    source.OnClose = op => SpinUntil(CancelIsHeld);
+                    source.OnClose = op => op.Require(CancelIsHeld);
                     timeToCancel = () => source.Closing;
                     break;
                 case RunCase.CancelWhileTheSourceWaits:
@@ -196,6 +196,7 @@ namespace com.espertech.esper.runtime.dataflow
 
             Assert.That(later, Is.Null, "the calling thread was interrupted after Run() had ended");
             Assert.That(instance.State, Is.EqualTo(EPDataFlowState.CANCELLED));
+            Assert.That(source.OrderNotForced, Is.False, "the order of the test was not forced");
         }
 
         [Test]
@@ -321,6 +322,7 @@ namespace com.espertech.esper.runtime.dataflow
             Assert.That(thread.Join(HangLimit), Is.True, "the source thread did not end");
             Assert.That(escaped, Is.Null);
             Assert.That(instance.State, Is.EqualTo(EPDataFlowState.CANCELLED));
+            Assert.That(source.OrderNotForced, Is.False, "the order of the test was not forced");
         }
 
         private EPDataFlowInstance Instantiate(
@@ -349,7 +351,7 @@ namespace com.espertech.esper.runtime.dataflow
         {
             var thread = source.SourceThread;
             if (thread != Thread.CurrentThread) {
-                SpinUntil(() => !thread.IsAlive || IsWaiting(thread));
+                source.Require(() => !thread.IsAlive || IsWaiting(thread));
             }
         }
 
@@ -391,6 +393,7 @@ namespace com.espertech.esper.runtime.dataflow
 
             private volatile Thread _sourceThread;
             private volatile bool _closing;
+            private volatile bool _orderNotForced;
 
             public Action<TestSource> OnNext { get; set; }
 
@@ -401,6 +404,16 @@ namespace com.espertech.esper.runtime.dataflow
             public bool Entered => _sourceThread != null;
 
             public bool Closing => _closing;
+
+            // true if a step that forces the order of a test ran into its time limit
+            public bool OrderNotForced => _orderNotForced;
+
+            public void Require(Func<bool> condition)
+            {
+                if (!SpinUntil(condition)) {
+                    _orderNotForced = true;
+                }
+            }
 
             public void Next()
             {
