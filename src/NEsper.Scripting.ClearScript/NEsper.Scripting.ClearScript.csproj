@@ -15,6 +15,7 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.ClearScript" Version="7.5.0" />
+        <PackageReference Include="Microsoft.ClearScript.V8.Native.linux-x64" Version="7.5.0" />
     </ItemGroup>
 
     <ItemGroup>

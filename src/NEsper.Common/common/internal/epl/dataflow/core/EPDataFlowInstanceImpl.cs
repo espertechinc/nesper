@@ -36,6 +36,10 @@ namespace com.espertech.esper.common.@internal.epl.dataflow.core
         private readonly IDictionary<int, Pair<object, bool>> _operators;
         private readonly IList<GraphSourceRunnable> _sourceRunnables;
         private readonly OperatorStatisticsProvider _statistics;
+
+        // Guards _runCurrentThread. This cannot be "this", which Run() holds for as long as the data flow runs.
+        // Nothing else is locked while it is held.
+        private readonly object _runCurrentThreadLock = new object();
         private IList<CountDownLatch> _joinedThreadLatches;
         private Thread _runCurrentThread;
 
@@ -106,7 +110,12 @@ namespace com.espertech.esper.common.@internal.epl.dataflow.core
                 State = EPDataFlowState.RUNNING;
                 _runCurrentThread = Thread.CurrentThread;
                 try {
-                    sourceRunnable.RunSync();
+                    try {
+                        sourceRunnable.RunSync();
+                    }
+                    finally {
+                        EndRunInterruptible();
+                    }
                 }
                 catch (ThreadInterruptedException) {
                     CallOperatorClose();
@@ -117,7 +126,10 @@ namespace com.espertech.esper.common.@internal.epl.dataflow.core
                 }
                 catch (Exception t) {
                     CallOperatorClose();
-                    State = EPDataFlowState.COMPLETE;
+                    if (_state != EPDataFlowState.CANCELLED) {
+                        State = EPDataFlowState.COMPLETE;
+                    }
+
                     throw new EPDataFlowExecutionException(
                         "Exception encountered running data flow '" + dataFlowName + "': " + t.Message,
                         t,
@@ -250,15 +262,20 @@ namespace com.espertech.esper.common.@internal.epl.dataflow.core
             }
             else {
                 // handle run
-                _runCurrentThread?.Interrupt();
-
-                _runCurrentThread = null;
+                lock (_runCurrentThreadLock) {
+                    _runCurrentThread?.Interrupt();
+                    _runCurrentThread = null;
+                }
             }
 
-            CallOperatorClose();
+            // One lock for all of it, so that Completed() runs either before or after, and never sets COMPLETE
+            // over CANCELLED.
+            lock (this) {
+                CallOperatorClose();
 
-            State = EPDataFlowState.CANCELLED;
-            _sourceRunnables.Clear();
+                State = EPDataFlowState.CANCELLED;
+                _sourceRunnables.Clear();
+            }
         }
 
         public EPDataFlowInstanceStatistics Statistics { get; }
@@ -282,6 +299,38 @@ namespace com.espertech.esper.common.@internal.epl.dataflow.core
                     foreach (var joinedThread in _joinedThreadLatches) {
                         joinedThread.CountDown();
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Called by the thread that is in Run() once its source has ended. After it returns, Cancel() can no longer
+        /// interrupt that thread, and no interrupt of an earlier Cancel() is pending on it.
+        /// </summary>
+        private void EndRunInterruptible()
+        {
+            bool cancelled;
+            while (true) {
+                try {
+                    lock (_runCurrentThreadLock) {
+                        cancelled = _runCurrentThread == null;
+                        _runCurrentThread = null;
+                    }
+
+                    break;
+                }
+                catch (ThreadInterruptedException) {
+                    // raised while waiting for the lock that Cancel() holds: try again
+                }
+            }
+
+            if (cancelled) {
+                try {
+                    // Cancel() has interrupted this thread: a wait takes the interrupt if it is still pending
+                    Thread.Sleep(1);
+                }
+                catch (ThreadInterruptedException) {
+                    // taken
                 }
             }
         }

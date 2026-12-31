@@ -12,6 +12,10 @@ Unreleased changes
 	* Fixed: a stateless statement in a context could lose an event that another thread sent while its partition was starting, from an event stream (with a NullReferenceException) and from a named window (without an exception). Such an event now waits until the partition has started. This guard is a deliberate difference from Java Esper.
 	* Fixed: with several threads sending events, a stateless statement with "order by" or with a contained-event selection of two or more levels could lose events or output wrong rows, also in a context partition that has long been running.
 	* Fixed: a stateless statement in a context that reads a table could fail with a NullReferenceException while its partition was starting or ending.
+	* Cancelling a running data flow no longer ends the process. The interrupt that EPDataFlowInstance.Cancel() uses to stop a source could be raised after the source had ended or failed, on the data flow's thread (Start) or later on the application's thread (Run).
+	* EPDataFlowInstance.Run() no longer returns, or throws, with an interrupt of Cancel() pending on the calling thread. GraphSourceRunnable.Run() of a captive data flow no longer passes on an interrupt that is raised in a completion listener or in the application's exception handler.
+	* A running data flow that is cancelled ends in the state CANCELLED, never COMPLETE.
+	* NEsper.Scripting.ClearScript brings the native V8 library for linux-x64, so JavaScript expressions work there without a further package reference.
 
 Changes in version 5.3.0
 ------------------------

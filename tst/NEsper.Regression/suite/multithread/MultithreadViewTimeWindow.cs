@@ -73,7 +73,7 @@ namespace com.espertech.esper.regressionlib.suite.multithread
             var executor = Executors.NewFixedThreadPool(
                 numThreads,
                 new SupportThreadFactory(typeof(MultithreadViewTimeWindow)).ThreadFactory);
-            var future = new IFuture<bool>[numThreads];
+            var future = new IFuture<object>[numThreads];
             for (var i = 0; i < numThreads; i++) {
                 var callable = new SendEventCallable(i, env.Runtime, new GeneratorEnumerator(numRepeats));
                 future[i] = executor.Submit(callable);
@@ -84,7 +84,7 @@ namespace com.espertech.esper.regressionlib.suite.multithread
             executor.AwaitTermination(TimeSpan.FromSeconds(30));
 
             for (var i = 0; i < numThreads; i++) {
-                ClassicAssert.IsTrue(future[i].GetValue(TimeSpan.FromSeconds(5)));
+                Assert.That(future[i].GetValue(TimeSpan.FromSeconds(5)), Is.True);
             }
 
             // set time to a large value

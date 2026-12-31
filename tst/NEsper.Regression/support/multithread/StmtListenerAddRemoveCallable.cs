@@ -112,11 +112,11 @@ namespace com.espertech.esper.regressionlib.support.multithread
             }
             catch (AssertionException ex) {
                 Log.Error("Assertion error in thread " + Thread.CurrentThread.ManagedThreadId, ex);
-                return false;
+                return ex;
             }
             catch (Exception ex) {
                 Log.Error("Error in thread " + Thread.CurrentThread.ManagedThreadId, ex);
-                return false;
+                return ex;
             }
 
             return true;

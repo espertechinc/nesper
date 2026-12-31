@@ -25,6 +25,7 @@
         <ProjectReference Include="..\..\src\NEsper.Common\NEsper.Common.csproj" />
         <ProjectReference Include="..\..\src\NEsper.Runtime\NEsper.Runtime.csproj" />
         <ProjectReference Include="..\NEsper.Regression\NEsper.Regression.csproj" />
+        <ProjectReference Include="..\..\src\NEsper.Scripting.ClearScript\NEsper.Scripting.ClearScript.csproj" />
     </ItemGroup>
 
     <!-- copied to the output only: loaded by path at run time, never referenced at compile time -->
@@ -42,6 +43,16 @@
         <ProjectReference Include="..\NEsper.Support.CompileCacheProbe\NEsper.Support.CompileCacheProbe.csproj" />
         <None Include="compiler\resources\module-format-v1.epc" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
+
+    <!-- A reference builds one framework at a time, so only a build of the whole project writes the package that the
+         tests read. No other property is passed, which would make it a second build of the same files.
+         The package is written after the Build target: asking for Pack too makes each framework wait for it. -->
+    <Target Name="CopyClearScriptPackage" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
+        <MSBuild Projects="..\..\src\NEsper.Scripting.ClearScript\NEsper.Scripting.ClearScript.csproj"
+                 Targets="Build;Pack" RemoveProperties="TargetFramework" />
+        <Copy SourceFiles="..\..\src\NEsper.Scripting.ClearScript\bin\$(Configuration)\NEsper.Scripting.ClearScript.$(Version).nupkg"
+              DestinationFiles="$(OutDir)packages-under-test\NEsper.Scripting.ClearScript.nupkg" />
+    </Target>
 
     <ItemGroup Condition="'$(NetFramework)'=='true'">
         <Compile Remove="RunInApplicationDomainAttribute.cs" />

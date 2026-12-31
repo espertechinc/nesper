@@ -64,17 +64,26 @@ namespace com.espertech.esper.common.@internal.epl.dataflow.Runnables
         public void Run()
         {
             try {
-                RunLoop();
-            }
-            catch (ThreadInterruptedException ex) {
-                Log.Debug("Interruped runnable: " + ex.Message, ex);
-            }
-            catch (Exception ex) {
-                Log.Error("Exception encountered: " + ex.Message, ex);
-                HandleException(ex);
-            }
+                try {
+                    RunLoop();
+                }
+                catch (ThreadInterruptedException ex) {
+                    Log.Debug("Interruped runnable: " + ex.Message, ex);
+                }
+                catch (Exception ex) {
+                    Log.Error("Exception encountered: " + ex.Message, ex);
+                    HandleException(ex);
+                }
 
-            InvokeCompletionListeners();
+                InvokeCompletionListeners();
+            }
+            catch (ThreadInterruptedException) {
+                // The interrupt comes from Cancel(), or from the application when it runs a captive source on its own
+                // thread. It is raised at the next wait of this thread, which can come after the source has ended, and
+                // so can cut short a completion listener or the exception handler of the application. Nothing is left
+                // undone after Start(): Cancel() closes the operators and sets the state itself.
+                // Do not log here, since a log call can wait on a lock.
+            }
         }
 
         public void Shutdown()
