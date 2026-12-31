@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 using com.espertech.esper.common.client;
@@ -28,7 +29,11 @@ namespace com.espertech.esper.common.@internal.@event.bean.service
         private readonly EventBeanTypedEventFactory typedEventFactory;
         private readonly EventTypeFactory eventTypeFactory;
         private readonly BeanEventTypeStemService stemFactory;
-        private readonly IDictionary<Type, BeanEventType> types = new Dictionary<Type, BeanEventType>();
+
+        // Concurrent, since reading a nested property may create the type of the nested class on any thread;
+        // sized (1, 31) to stay small, since writes are rare.
+        private readonly ConcurrentDictionary<Type, BeanEventType> types =
+            new ConcurrentDictionary<Type, BeanEventType>(1, 31);
 
         public BeanEventTypeFactoryPrivate(
             EventBeanTypedEventFactory typedEventFactory,
@@ -79,8 +84,8 @@ namespace com.espertech.esper.common.@internal.@event.bean.service
                 deepSuperTypes,
                 null,
                 null);
-            types.Put(clazz, eventType);
-            return eventType;
+            // event types are compared by reference: all callers must get the one that was stored first
+            return types.GetOrAdd(clazz, eventType);
         }
 
         public EventTypeIdPair ComputeTypeId(string eventTypeName)

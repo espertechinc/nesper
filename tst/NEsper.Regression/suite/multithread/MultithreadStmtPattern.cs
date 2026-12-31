@@ -65,16 +65,36 @@ namespace com.espertech.esper.regressionlib.suite.multithread
             var listener = new SupportMTUpdateListener[numEvents];
             var epl = "select * from pattern[" + pattern + "]";
             var compiled = env.Compile(epl);
+            var listenerByStatement = new Dictionary<string, SupportMTUpdateListener>();
             for (var i = 0; i < numEvents; i++) {
-                var stmtName = "p" + i;
-                env.Deploy(compiled, new DeploymentOptions().WithStatementNameRuntime(ctx => stmtName));
-                var stmt = env.Statement(stmtName);
                 listener[i] = new SupportMTUpdateListener();
-                stmt.AddListener(listener[i]);
+                listenerByStatement.Add("p" + i, listener[i]);
+            }
 
-                lock (sendLock) {
-                    Monitor.PulseAll(sendLock);
+            // The runtime calls this within deploy, before any event can reach the new statement
+            var attachListener = new ProxyDeploymentStateListener {
+                ProcOnDeployment = deployed => {
+                    foreach (var statement in deployed.Statements) {
+                        if (listenerByStatement.TryGetValue(statement.Name, out var updateListener)) {
+                            statement.AddListener(updateListener);
+                        }
+                    }
                 }
+            };
+
+            env.Deployment.AddDeploymentStateListener(attachListener);
+            try {
+                for (var i = 0; i < numEvents; i++) {
+                    var stmtName = "p" + i;
+                    env.Deploy(compiled, new DeploymentOptions().WithStatementNameRuntime(ctx => stmtName));
+
+                    lock (sendLock) {
+                        Monitor.PulseAll(sendLock);
+                    }
+                }
+            }
+            finally {
+                env.Deployment.RemoveDeploymentStateListener(attachListener);
             }
 
             foreach (var callable in callables) {
@@ -87,6 +107,7 @@ namespace com.espertech.esper.regressionlib.suite.multithread
 
             executor.Shutdown();
             SupportCompileDeployUtil.ExecutorAwait(executor, TimeSpan.FromSeconds(10));
+            SupportCompileDeployUtil.AssertFutures(futures);
 
             for (var i = 0; i < numEvents; i++) {
                 var theEventReceived = listener[i].AssertOneGetNewAndReset();

@@ -43,6 +43,14 @@
         <None Include="compiler\resources\module-format-v1.epc" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
+    <!-- embedded so that the tests of the batch runner's settings read no files of the checkout -->
+    <ItemGroup>
+        <EmbeddedResource Include="..\..\test-batches.json" LogicalName="test-batches.json" />
+        <EmbeddedResource Include="..\NEsper.Regression.Runner\**\*.cs"
+                          Exclude="..\NEsper.Regression.Runner\bin\**;..\NEsper.Regression.Runner\obj\**"
+                          LogicalName="runner-source/%(RecursiveDir)%(Filename)%(Extension)" />
+    </ItemGroup>
+
     <ItemGroup Condition="'$(NetFramework)'=='true'">
         <Compile Remove="RunInApplicationDomainAttribute.cs" />
     </ItemGroup>
