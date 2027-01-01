@@ -51,9 +51,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                     filter = "";
                     break;
                 default:
-                    context = "context Outer start @now end PartOuterEnd, " +
-                              "context Inner initiated by PartStart as s terminated by PartEnd(K = s.K)";
-                    filter = "(K = context.Inner.s.K)";
+                    context = "context OuterCtx start @now end PartOuterEnd, " +
+                              "context InnerCtx initiated by PartStart as s terminated by PartEnd(K = s.K)";
+                    filter = "(K = context.InnerCtx.s.K)";
                     break;
             }
 
