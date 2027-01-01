@@ -185,19 +185,42 @@ namespace com.espertech.esper.runtime.@internal.schedulesvcimpl
 
         public void Transfer(ICollection<int> statementIds, SchedulingServiceSPI schedulingService)
         {
-            var currentTime = Time;
-            var targetTime = schedulingService.Time;
-            
-            foreach (var schedule in _timeHandleMap)
+            // Unlike Java Esper, collect the schedules before moving them: Remove changes the map that is being looped over.
+            // The two locks are taken one after the other and never together, so that transfers in opposite
+            // directions cannot deadlock.
+            var transfers = new List<(long DueTime, long Slot, ScheduleHandle Handle)>();
+            long currentTime;
+
+            lock (this)
             {
-                foreach (var entry in schedule.Value)
+                currentTime = _currentTime;
+
+                foreach (var schedule in _timeHandleMap)
                 {
-                    if (statementIds.Contains(entry.Value.StatementId))
+                    foreach (var entry in schedule.Value)
                     {
-                        long relative = ScheduleTransferHelper.ComputeTransferTime(currentTime, targetTime, schedule.Key);
-                        Remove(entry.Value, entry.Key);
-                        schedulingService.Add(relative, entry.Value, entry.Key);
+                        if (statementIds.Contains(entry.Value.StatementId))
+                        {
+                            transfers.Add((schedule.Key, entry.Key, entry.Value));
+                        }
                     }
+                }
+
+                foreach (var transfer in transfers)
+                {
+                    Remove(transfer.Handle, transfer.Slot);
+                }
+            }
+
+            // The target's time must not advance between reading it and adding, as Add takes a time relative to it.
+            lock (schedulingService)
+            {
+                var targetTime = schedulingService.Time;
+
+                foreach (var transfer in transfers)
+                {
+                    var relative = ScheduleTransferHelper.ComputeTransferTime(currentTime, targetTime, transfer.DueTime);
+                    schedulingService.Add(relative, transfer.Handle, transfer.Slot);
                 }
             }
         }

@@ -57,6 +57,12 @@ namespace com.espertech.esper.runtime.client.stage
 	    ///         Requires that dependent public or protected (not preconfigured) EPL objects are also getting staged.
 	    ///     </para>
 	    /// </summary>
+	    /// <remarks>
+	    ///     While this method runs, do not send events to the deployments being moved, and do not advance the time of the
+	    ///     runtime or of this stage, on another thread. The move is not atomic with respect to event and time processing: an
+	    ///     event or a time advance that overlaps it can cause the moved deployments to miss an event, or a timer to
+	    ///     fire late or fire although it was cancelled. Other deployments are not affected.
+	    /// </remarks>
 	    /// <param name="deploymentIds">deployment ids of deployments to stage</param>
 	    /// <throws>EPStageException if preconditions validation fails or a deployment does not exist</throws>
 	    /// <throws>EPStageDestroyedException if the stage is already destroyed</throws>
@@ -81,6 +87,12 @@ namespace com.espertech.esper.runtime.client.stage
 	    ///         Requires that dependent public or protected (not preconfigured) EPL objects are also getting un-staged.
 	    ///     </para>
 	    /// </summary>
+	    /// <remarks>
+	    ///     While this method runs, do not send events to the deployments being moved, and do not advance the time of the
+	    ///     runtime or of this stage, on another thread. The move is not atomic with respect to event and time processing: an
+	    ///     event or a time advance that overlaps it can cause the moved deployments to miss an event, or a timer to
+	    ///     fire late or fire although it was cancelled. Other deployments are not affected.
+	    /// </remarks>
 	    /// <param name="deploymentIds">deployment ids of deployments to un-stage</param>
 	    /// <throws>EPStageException if preconditions validation fails or a deployment does not exist</throws>
 	    /// <throws>EPStageDestroyedException if the stage is already destroyed</throws>
