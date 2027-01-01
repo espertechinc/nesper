@@ -36,5 +36,10 @@ namespace com.espertech.esper.common.@internal.epl.script.core
 
         public Coercer Coercer { get; set; }
 
+        /// <summary>
+        /// For each parameter, whether the call gives null without running the script when the parameter is null;
+        /// null when the script always runs.
+        /// </summary>
+        public bool[] NullWhenParameterNull { get; set; }
     }
 } // end of namespace

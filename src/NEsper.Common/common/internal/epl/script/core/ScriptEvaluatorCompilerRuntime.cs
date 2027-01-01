@@ -37,7 +37,8 @@ namespace com.espertech.esper.common.@internal.epl.script.core
                     descriptor.ParameterNames,
                     descriptor.Parameters,
                     descriptor.Coercer,
-                    compiled);
+                    compiled,
+                    descriptor.NullWhenParameterNull);
             }
             catch (ExprValidationException ex) {
                 throw new EPException("Failed to compile script '" + descriptor.ScriptName + "': " + ex.Message);

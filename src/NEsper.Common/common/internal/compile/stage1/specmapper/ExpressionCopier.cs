@@ -39,6 +39,11 @@ namespace com.espertech.esper.common.@internal.compile.stage1.specmapper
             var expression = StatementSpecMapper.Unmap(exprNode);
             var mapEnv = services.StatementSpecMapEnv;
             var mapContext = new StatementSpecMapContext(contextCompileTimeDescriptor, mapEnv);
+            if (statementSpecRaw.ScriptExpressions != null) {
+                // a call of a script that the statement declares is found by the name of the script
+                mapContext.Scripts.AddAll(statementSpecRaw.ScriptExpressions);
+            }
+
             var copy = StatementSpecMapper.MapExpression(expression, mapContext);
 
             statementSpecRaw.TableExpressions.AddAll(mapContext.TableExpressions);

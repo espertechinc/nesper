@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.bytecodemodel.@base;
@@ -43,6 +44,7 @@ namespace com.espertech.esper.common.@internal.epl.script.core
         private IList<ExprNode> parameters;
         private ScriptDescriptorCompileTime scriptDescriptor;
         private EventType eventTypeCollection;
+        private bool[] nullWhenParameterNull;
 
         public ExprNodeScript(
             string defaultDialect,
@@ -171,6 +173,10 @@ namespace com.espertech.esper.common.@internal.epl.script.core
                 returnType = typeof(object);
             }
 
+            if (nullWhenParameterNull != null) {
+                returnType = returnType.GetBoxedType();
+            }
+
             eventTypeCollection = null;
             if (script.OptionalEventTypeName != null) {
                 if (returnType.IsArray && returnType.GetComponentType() == typeof(EventBean)) {
@@ -192,7 +198,8 @@ namespace com.espertech.esper.common.@internal.epl.script.core
                 script.ParameterNames,
                 parameters.ToArray(),
                 returnType,
-                defaultDialect);
+                defaultDialect,
+                nullWhenParameterNull);
             return null;
         }
 
@@ -204,8 +211,8 @@ namespace com.espertech.esper.common.@internal.epl.script.core
 
         public override void Accept(ExprNodeVisitorWithParent visitor)
         {
-            Accept(visitor);
-            ExprNodeUtilityQuery.AcceptParams(visitor, parameters);
+            base.Accept(visitor);
+            ExprNodeUtilityQuery.AcceptParams(visitor, parameters, this);
         }
 
         public override void AcceptChildnodes(
@@ -214,6 +221,28 @@ namespace com.espertech.esper.common.@internal.epl.script.core
         {
             base.AcceptChildnodes(visitor, parent);
             ExprNodeUtilityQuery.AcceptParams(visitor, parameters, this);
+        }
+
+        public override void ReplaceUnlistedChildNode(
+            ExprNode nodeToReplace,
+            ExprNode newNode)
+        {
+            for (var i = 0; i < parameters.Count; i++) {
+                if (ReferenceEquals(parameters[i], nodeToReplace)) {
+                    parameters[i] = newNode;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Makes the call give null, without running the script, when the parameter evaluates to null. Takes effect when
+        /// the node is validated next, and makes the type of the call a nullable type.
+        /// </summary>
+        /// <param name="index">index of the parameter</param>
+        public void SetNullWhenParameterNull(int index)
+        {
+            nullWhenParameterNull ??= new bool[parameters.Count];
+            nullWhenParameterNull[index] = true;
         }
 
         public EventType GetEventTypeCollection(
@@ -282,6 +311,11 @@ namespace com.espertech.esper.common.@internal.epl.script.core
 
         public CodegenExpressionInstanceField GetField(CodegenClassScope codegenClassScope)
         {
+            if (nullWhenParameterNull != null) {
+                return codegenClassScope.NamespaceScope.AddOrGetDefaultFieldSharable(
+                    new SingleCallFieldSharable(this, codegenClassScope));
+            }
+
             return codegenClassScope.NamespaceScope.AddOrGetDefaultFieldSharable(
                 new ScriptCodegenFieldSharable(scriptDescriptor, codegenClassScope));
         }
@@ -360,5 +394,43 @@ namespace com.espertech.esper.common.@internal.epl.script.core
         }
 
         public ExprEnumerationEval ExprEvaluatorEnumeration => throw ExprNodeUtilityMake.MakeUnsupportedCompileTime();
+
+        /// <summary>
+        /// Field for one call only. A call that gives null for a null parameter does not share its field with equal
+        /// calls, as these may have to run the script with null.
+        /// </summary>
+        private class SingleCallFieldSharable : CodegenFieldSharable
+        {
+            private readonly ExprNodeScript _node;
+            private readonly CodegenClassScope _classScope;
+
+            public SingleCallFieldSharable(
+                ExprNodeScript node,
+                CodegenClassScope classScope)
+            {
+                _node = node;
+                _classScope = classScope;
+            }
+
+            public Type Type()
+            {
+                return typeof(ScriptEvaluator);
+            }
+
+            public CodegenExpression InitCtorScoped()
+            {
+                return new ScriptCodegenFieldSharable(_node.scriptDescriptor, _classScope).InitCtorScoped();
+            }
+
+            public override bool Equals(object o)
+            {
+                return o is SingleCallFieldSharable that && ReferenceEquals(_node, that._node);
+            }
+
+            public override int GetHashCode()
+            {
+                return RuntimeHelpers.GetHashCode(_node);
+            }
+        }
     }
 } // end of namespace
