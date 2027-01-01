@@ -774,4 +774,4 @@ namespace com.espertech.esper.common.@internal.epl.agg.core
             public ExprNode[] AccessStateExpr { get; }
         }
     }
-} // end of namespace
+} // end of namespace
