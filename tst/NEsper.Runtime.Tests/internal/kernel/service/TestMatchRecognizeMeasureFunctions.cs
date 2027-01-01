@@ -37,7 +37,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             FirstNegative,
             LastNegative,
             NotAConstant,
-            ConstantVariable
+            ConstantVariable,
+            PreconfiguredConstantVariable,
+            PreconfiguredNegativeConstantVariable
         }
 
         [Test]
@@ -65,8 +67,14 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 case IndexCase.NotAConstant:
                     CheckRefused("first(B.N, A.N-9)", INDEX_MESSAGE);
                     break;
-                default:
+                case IndexCase.ConstantVariable:
                     CheckConstantVariableAsIndex();
+                    break;
+                case IndexCase.PreconfiguredConstantVariable:
+                    CheckPreconfiguredVariableAsIndex(1, 30, 30);
+                    break;
+                default:
+                    CheckPreconfiguredVariableAsIndex(-1, null, null);
                     break;
             }
         }
@@ -83,6 +91,24 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 runtime.Send(Events);
 
                 Assert.That(runtime.Rows, Is.EqualTo(new[] { new object[] { 30, 30 } }));
+            }
+        }
+
+        /// <summary>The value of a variable from the configuration is not known to the compiler.</summary>
+        private static void CheckPreconfiguredVariableAsIndex(
+            int index,
+            params object[] expected)
+        {
+            using (var runtime = new SupportItemRuntime(
+                       configuration => configuration.Common.AddVariable("matchIndex", typeof(int), index, true))) {
+                runtime.Deploy(
+                    Statement("(2,4)", "first(B.N,matchIndex)|last(B.N,matchIndex)"),
+                    _ => null,
+                    "c0",
+                    "c1");
+                runtime.Send(Events);
+
+                Assert.That(runtime.Rows, Is.EqualTo(new[] { expected }));
             }
         }
 
@@ -218,25 +244,45 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             }
         }
 
-        public enum RemoveStreamFunction
+        public enum RefusedCase
         {
             Window,
-            Sorted
+            Sorted,
+            SubselectInNamedFilter,
+            AggregationInNamedFilter
         }
 
         [Test]
-        public void RefusedMeasuresKeepTheirMessage([Values] RemoveStreamFunction function)
+        public void RefusedMeasuresKeepTheirMessage([Values] RefusedCase refused)
         {
-            if (function == RemoveStreamFunction.Window) {
-                CheckRefused(
-                    "window(B.N)",
-                    "The 'window' aggregation function requires that the aggregated events provide a remove stream");
+            switch (refused) {
+                case RefusedCase.Window:
+                    CheckRefused(
+                        "window(B.N)",
+                        "The 'window' aggregation function requires that the aggregated events provide a remove stream");
+                    break;
+                case RefusedCase.Sorted:
+                    CheckRefused(
+                        "sorted(B.N)",
+                        "The 'sorted' aggregation function requires that a data window is declared for the stream");
+                    break;
+                case RefusedCase.SubselectInNamedFilter:
+                    CheckRefused(
+                        "sum(B.N, filter: exists (select * from Item#lastevent))",
+                        "Subselects not allowed within group-by");
+                    break;
+                default:
+                    CheckRefused(
+                        "sum(B.N, filter: sum(B.N)>15)",
+                        "Group-by expressions cannot contain aggregate functions");
+                    break;
             }
-            else {
-                CheckRefused(
-                    "sorted(B.N)",
-                    "The 'sorted' aggregation function requires that a data window is declared for the stream");
-            }
+        }
+
+        [Test]
+        public void LookAlikeAggregationsInMeasuresGiveTheirOwnValues()
+        {
+            CheckMeasures("sum(B.N+1), sum(B.N+2)", 63, 66);
         }
 
         private static string Statement(
