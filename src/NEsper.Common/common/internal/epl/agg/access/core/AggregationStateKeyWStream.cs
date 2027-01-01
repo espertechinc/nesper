@@ -55,6 +55,11 @@ namespace com.espertech.esper.common.@internal.epl.agg.access.core
                 return false;
             }
 
+            // each parameter without a name has a value of its own, so that state can only be shared with itself
+            if (HasUnnamedParameter()) {
+                return false;
+            }
+
             if (!ExprNodeUtilityCompare.DeepEquals(criteraExprNodes, that.criteraExprNodes, false)) {
                 return false;
             }
@@ -82,6 +87,17 @@ namespace com.espertech.esper.common.@internal.epl.agg.access.core
             var result = streamNum;
             result = 31 * result + stateType.GetHashCode();
             return result;
+        }
+
+        private bool HasUnnamedParameter()
+        {
+            foreach (var criteria in criteraExprNodes) {
+                if (ExprSubstitutionNode.HasUnnamedParameter(criteria)) {
+                    return true;
+                }
+            }
+
+            return filterExprNode != null && ExprSubstitutionNode.HasUnnamedParameter(filterExprNode);
         }
     }
 } // end of namespace

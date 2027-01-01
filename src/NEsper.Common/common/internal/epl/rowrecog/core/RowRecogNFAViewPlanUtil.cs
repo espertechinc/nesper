@@ -19,12 +19,15 @@ using com.espertech.esper.common.@internal.compile.multikey;
 using com.espertech.esper.common.@internal.compile.stage1.spec;
 using com.espertech.esper.common.@internal.compile.stage2;
 using com.espertech.esper.common.@internal.compile.stage3;
+using com.espertech.esper.common.@internal.epl.agg.access.linear;
 using com.espertech.esper.common.@internal.epl.agg.core;
+using com.espertech.esper.common.@internal.epl.expression.agg.accessagg;
 using com.espertech.esper.common.@internal.epl.expression.agg.@base;
 using com.espertech.esper.common.@internal.epl.expression.core;
 using com.espertech.esper.common.@internal.epl.expression.prev;
 using com.espertech.esper.common.@internal.epl.expression.time.eval;
 using com.espertech.esper.common.@internal.epl.expression.time.node;
+using com.espertech.esper.common.@internal.epl.expression.variable;
 using com.espertech.esper.common.@internal.epl.expression.visitor;
 using com.espertech.esper.common.@internal.epl.rowrecog.nfa;
 using com.espertech.esper.common.@internal.epl.streamtype;
@@ -219,7 +222,6 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
             if (!measureAggregateExprNodes.IsEmpty()) {
                 aggregationServices = PlanAggregations(
                     measureAggregateExprNodes,
-                    compositeTypeServiceMeasure,
                     allStreamNames,
                     allTypes,
                     streamVariables,
@@ -486,7 +488,6 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
 
         private static AggregationServiceForgeDesc[] PlanAggregations(
             IList<ExprAggregateNode> measureAggregateExprNodes,
-            StreamTypeService compositeTypeServiceMeasure,
             string[] allStreamNames,
             EventType[] allTypes,
             SortedDictionary<int, string> streamVariables,
@@ -498,7 +499,6 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
 
             foreach (var aggregateNode in measureAggregateExprNodes) {
                 // validate node and params
-                var countX = 0;
                 var visitor = new ExprNodeIdentifierVisitor(true);
                 var isIStreamOnly = new bool[allStreamNames.Length];
                 var typeServiceAggregateMeasure = new StreamTypeServiceImpl(
@@ -512,20 +512,12 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
                     new ExprValidationContextBuilder(typeServiceAggregateMeasure, @base.StatementRawInfo, services)
                         .WithAllowBindingConsumption(true)
                         .Build();
+                ValidateAggregationParameters(aggregateNode, validationContext, visitor);
                 aggregateNode.ValidatePositionals(validationContext);
 
                 if (aggregateNode.OptionalLocalGroupBy != null) {
                     throw new ExprValidationException(
                         "Match-recognize does not allow aggregation functions to specify a group-by");
-                }
-
-                foreach (var child in aggregateNode.ChildNodes) {
-                    var validated = ExprNodeUtilityValidate.GetValidatedSubtree(
-                        ExprNodeOrigin.MATCHRECOGMEASURE,
-                        child,
-                        validationContext);
-                    validated.Accept(visitor);
-                    aggregateNode.SetChildNode(countX++, new ExprNodeValidated(validated));
                 }
 
                 // verify properties used within the aggregation
@@ -564,8 +556,18 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
             // validate aggregation itself
             foreach (var entry in measureExprAggNodesPerStream) {
                 foreach (var aggregateNode in entry.Value) {
+                    // An aggregation over the events of a match has no remove stream. Only "first" and "last" with an
+                    // index are validated as if it had one, as they otherwise don't keep the events and ignore the index.
+                    var isIStreamOnly = new bool[allStreamNames.Length];
+                    Array.Fill(isIStreamOnly, !IsFirstLastWithIndex(aggregateNode));
+                    var typeServiceAggregate = new StreamTypeServiceImpl(
+                        allTypes,
+                        allStreamNames,
+                        isIStreamOnly,
+                        false,
+                        true);
                     var validationContext = new ExprValidationContextBuilder(
-                            compositeTypeServiceMeasure,
+                            typeServiceAggregate,
                             @base.StatementRawInfo,
                             services)
                         .WithAllowBindingConsumption(true)
@@ -613,6 +615,85 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
             }
 
             return aggServices;
+        }
+
+        /// <summary>
+        /// Validates the parameters of an aggregation in the measures, and replaces each by a node that is not validated again.
+        /// Named parameters and sort criteria stay in place, as aggregations recognize them by their type; what they contain is replaced.
+        /// </summary>
+        private static void ValidateAggregationParameters(
+            ExprAggregateNode aggregateNode,
+            ExprValidationContext validationContext,
+            ExprNodeIdentifierVisitor visitor)
+        {
+            for (var i = 0; i < aggregateNode.ChildNodes.Length; i++) {
+                var child = aggregateNode.ChildNodes[i];
+                if (child is ExprNamedParameterNode || child is ExprOrderedExpr) {
+                    if (child is ExprNamedParameterNode) {
+                        // must be checked here, as subselects and aggregations can't be found once the expression is replaced
+                        ExprNodeUtilityValidate.ValidateNoSpecialsGroupByExpressions(child.ChildNodes);
+                    }
+
+                    for (var j = 0; j < child.ChildNodes.Length; j++) {
+                        child.SetChildNode(j, ValidateAggregationParameter(child.ChildNodes[j], validationContext, visitor));
+                    }
+
+                    child.Validate(validationContext);
+                }
+                else {
+                    aggregateNode.SetChildNode(i, ValidateAggregationParameter(child, validationContext, visitor));
+                }
+            }
+        }
+
+        private static ExprNode ValidateAggregationParameter(
+            ExprNode parameter,
+            ExprValidationContext validationContext,
+            ExprNodeIdentifierVisitor visitor)
+        {
+            var validated = ExprNodeUtilityValidate.GetValidatedSubtree(
+                ExprNodeOrigin.MATCHRECOGMEASURE,
+                parameter,
+                validationContext);
+            validated.Accept(visitor);
+            // a variable stays visible, as an index may be a constant variable; validating it again changes nothing
+            return validated is ExprVariableNode ? validated : new ExprNodeValidated(validated);
+        }
+
+        /// <summary>
+        /// Returns whether the aggregation is "first" or "last" with an index, and refuses an index that is negative or not a constant.
+        /// </summary>
+        private static bool IsFirstLastWithIndex(ExprAggregateNode aggregateNode)
+        {
+            if (!(aggregateNode is ExprAggMultiFunctionLinearAccessNode linear) ||
+                linear.StateType == AggregationAccessorLinearType.WINDOW ||
+                linear.PositionalParams.Length < 2) {
+                return false;
+            }
+
+            var index = linear.PositionalParams[1].Forge;
+            if (!index.EvaluationType.IsTypeInt32()) {
+                // the aggregation itself refuses an index that is not an integer
+                return true;
+            }
+
+            // The value of a constant variable that is preconfigured or comes from another module is known only at deployment:
+            // the index is then read at runtime, and a negative one finds no event.
+            var isDeployTimeVariable =
+                index is ExprVariableNode && index.ForgeConstantType == ExprForgeConstantType.DEPLOYCONST;
+            var isValidConstant =
+                index.ForgeConstantType.IsCompileTimeConstant &&
+                index.ExprEvaluator.Evaluate(null, true, null) is int value &&
+                value >= 0;
+
+            if (linear.PositionalParams.Length > 2 || !(isDeployTimeVariable || isValidConstant)) {
+                throw new ExprValidationException(
+                    "The '" +
+                    linear.AggregationFunctionName +
+                    "' aggregation function in the measure-clause requires an index that is a single constant number, zero or greater");
+            }
+
+            return true;
         }
 
         private static EventType GetDefineMultimatchEventType(

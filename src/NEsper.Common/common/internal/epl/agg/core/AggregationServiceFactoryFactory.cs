@@ -38,6 +38,7 @@ using com.espertech.esper.common.@internal.serde.compiletime.resolve;
 using com.espertech.esper.common.@internal.settings;
 using com.espertech.esper.common.@internal.statemgmtsettings;
 using com.espertech.esper.common.@internal.util;
+using com.espertech.esper.compat;
 using com.espertech.esper.compat.collections;
 
 namespace com.espertech.esper.common.@internal.epl.agg.core
@@ -118,9 +119,7 @@ namespace com.espertech.esper.common.@internal.epl.agg.core
             // Reducing the total number of aggregation functions.
             var aggregations = new List<AggregationServiceAggExpressionDesc>();
             var intoTableNonRollup = groupByRollupDesc == null && intoTableSpec != null;
-            foreach (var selectAggNode in selectAggregateExprNodes) {
-                AddEquivalent(selectAggNode, aggregations, intoTableNonRollup);
-            }
+            AddSelectAggregations(selectAggregateExprNodes, groupByRollupDesc, aggregations, intoTableNonRollup);
 
             foreach (var havingAggNode in havingAggregateExprNodes) {
                 AddEquivalent(havingAggNode, aggregations, intoTableNonRollup);
@@ -337,6 +336,62 @@ namespace com.espertech.esper.common.@internal.epl.agg.core
                 groupKeyExpressions,
                 additionalForgeables,
                 fabricCharge);
+        }
+
+        /// <summary>
+        /// Adds the aggregations of the select-clause. Look-alikes share one aggregation, except that one that contains
+        /// a substitution parameter without a name always has its own, as each such parameter has a value of its own.
+        /// The having-clause and the order-by clause are still looked up among these and use the first look-alike. An
+        /// order-by column name brings in the node of that column again, for which the own entry of that node decides the
+        /// column number, as it comes later in the list than that of the look-alike.
+        /// </summary>
+        private static void AddSelectAggregations(
+            IList<ExprAggregateNode> selectAggregateExprNodes,
+            AggregationGroupByRollupDescForge groupByRollupDesc,
+            IList<AggregationServiceAggExpressionDesc> aggregations,
+            bool intoTableNonRollup)
+        {
+            // with rollup the list has the aggregations of the select-clause followed by one copy of them all per level
+            var numCopies = groupByRollupDesc?.Levels.Length ?? 0;
+            var numOriginals = selectAggregateExprNodes.Count / (numCopies + 1);
+
+            for (var i = 0; i < selectAggregateExprNodes.Count; i++) {
+                var aggNode = selectAggregateExprNodes[i];
+                if (!ExprSubstitutionNode.HasUnnamedParameter((ExprNode)aggNode)) {
+                    AddEquivalent(aggNode, aggregations, intoTableNonRollup);
+                }
+                else if (i < numOriginals) {
+                    if (FindByNode(aggNode, aggregations) == null) {
+                        aggregations.Add(new AggregationServiceAggExpressionDesc(aggNode, aggNode.Factory));
+                    }
+                }
+                else {
+                    // a copy uses the aggregation, and thereby the parameter, of the original at the same position
+                    var original = selectAggregateExprNodes[i % numOriginals];
+                    var existing = FindByNode(original, aggregations);
+                    if (existing == null ||
+                        original.GetType() != aggNode.GetType() ||
+                        selectAggregateExprNodes.Count % (numCopies + 1) != 0) {
+                        throw new IllegalStateException(
+                            "Failed to match the aggregations of a rollup level to those of the select-clause");
+                    }
+
+                    existing.AddEquivalent(aggNode);
+                }
+            }
+        }
+
+        private static AggregationServiceAggExpressionDesc FindByNode(
+            ExprAggregateNode aggNode,
+            IList<AggregationServiceAggExpressionDesc> aggregations)
+        {
+            foreach (var aggregation in aggregations) {
+                if (ReferenceEquals(aggregation.AggregationNode, aggNode)) {
+                    return aggregation;
+                }
+            }
+
+            return null;
         }
 
         private static void AddEquivalent(

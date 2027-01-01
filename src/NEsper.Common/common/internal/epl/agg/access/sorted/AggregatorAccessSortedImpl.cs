@@ -287,17 +287,16 @@ namespace com.espertech.esper.common.@internal.epl.agg.access.sorted
                             REF_EXPREVALCONTEXT));
                 }
                 else {
-                    var exprSymbol = new ExprForgeCodegenSymbol(true, null);
-                    var expressions = new CodegenExpression[criteria.Length];
-                    for (var i = 0; i < criteria.Length; i++) {
-                        expressions[i] =
-                            criteria[i].Forge.EvaluateCodegen(typeof(object), method, exprSymbol, classScope);
-                    }
-
-                    exprSymbol.DerivedSymbolsCodegen(method, method.Block, classScope);
                     method.Block.DeclareVar<object[]>("result", NewArrayByLength(typeof(object), Constant(criteria.Length)));
                     for (var i = 0; i < criteria.Length; i++) {
-                        method.Block.AssignArrayElement(Ref("result"), Constant(i), expressions[i]);
+                        method.Block.AssignArrayElement(
+                            Ref("result"),
+                            Constant(i),
+                            LocalMethod(
+                                CodegenLegoMethodExpression.CodegenExpression(criteria[i].Forge, method, classScope),
+                                REF_EPS,
+                                REF_ISNEWDATA,
+                                REF_EXPREVALCONTEXT));
                     }
 
                     method.Block.MethodReturn(NewInstance(typeof(HashableMultiKey), Ref("result")));

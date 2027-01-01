@@ -39,6 +39,7 @@ using com.espertech.esper.common.@internal.epl.resultset.rowpergroup;
 using com.espertech.esper.common.@internal.epl.resultset.rowpergrouprollup;
 using com.espertech.esper.common.@internal.epl.resultset.select.core;
 using com.espertech.esper.common.@internal.epl.resultset.simple;
+using com.espertech.esper.common.@internal.epl.script.core;
 using com.espertech.esper.common.@internal.epl.streamtype;
 using com.espertech.esper.common.@internal.@event.core;
 using com.espertech.esper.common.@internal.serde.compiletime.eventtype;
@@ -1262,26 +1263,30 @@ namespace com.espertech.esper.common.@internal.epl.resultset.core
                 }
             }
 
+            // A script call has no value when a parameter is null because of a property that is rolled up, as is the case
+            // for arithmetic. Marking these parameters comes before the properties are replaced by null.
+            var scriptVisitor = new RollupScriptVisitor();
+            exprNode.Accept(scriptVisitor);
+            foreach (var script in scriptVisitor.Scripts) {
+                for (var i = 0; i < script.Parameters.Count; i++) {
+                    var parameterVisitor = new RollupScriptVisitor();
+                    script.Parameters[i].Accept(parameterVisitor);
+                    if (parameterVisitor.Properties.Any(property => IsRolledUp(property, rolledupProps))) {
+                        script.SetNullWhenParameterNull(i);
+                    }
+                }
+            }
+
             // rewrite properties
             var identVisitor = new ExprNodeIdentifierCollectVisitorWContainer();
             exprNode.Accept(identVisitor);
             foreach (var node in identVisitor.ExprProperties) {
-                var rewrite = false;
-
                 var firstRollupNonPropExpr = rolledupProps.FirstExpression;
                 if (firstRollupNonPropExpr != null) {
                     throw new ExprValidationException("Invalid rollup expression " + firstRollupNonPropExpr.Textual);
                 }
 
-                foreach (ExprNodePropOrStreamDesc rolledupProp in rolledupProps.Properties) {
-                    var prop = (ExprNodePropOrStreamPropDesc)rolledupProp;
-                    if (rolledupProp.StreamNum == node.Second.StreamId &&
-                        prop.PropertyName.Equals(node.Second.ResolvedPropertyName)) {
-                        rewrite = true;
-                        break;
-                    }
-                }
-
+                var rewrite = IsRolledUp(node.Second, rolledupProps);
                 if (node.First != null && (node.First is ExprPreviousNode || node.First is ExprPriorNode)) {
                     rewrite = false;
                 }
@@ -1300,6 +1305,45 @@ namespace com.espertech.esper.common.@internal.epl.resultset.core
             }
 
             return ExprNodeUtilityValidate.GetValidatedSubtree(exprNodeOrigin, exprNode, validationContext);
+        }
+
+        private static bool IsRolledUp(
+            ExprIdentNode property,
+            ExprNodePropOrStreamSet rolledupProps)
+        {
+            return rolledupProps.Properties.Any(
+                rolledupProp => rolledupProp.StreamNum == property.StreamId &&
+                                rolledupProp.PropertyName.Equals(property.ResolvedPropertyName));
+        }
+
+        /// <summary>
+        /// Collects script calls and properties, leaving out those within an aggregation, "prev" or "prior", which keep
+        /// their value when a property is rolled up.
+        /// </summary>
+        private class RollupScriptVisitor : ExprNodeVisitorWithParent
+        {
+            public IList<ExprNodeScript> Scripts { get; } = new List<ExprNodeScript>();
+
+            public IList<ExprIdentNode> Properties { get; } = new List<ExprIdentNode>();
+
+            public bool IsWalkDeclExprParam => true;
+
+            public bool IsVisit(ExprNode exprNode)
+            {
+                return !(exprNode is ExprAggregateNode || exprNode is ExprPreviousNode || exprNode is ExprPriorNode);
+            }
+
+            public void Visit(
+                ExprNode exprNode,
+                ExprNode parentExprNode)
+            {
+                if (exprNode is ExprNodeScript script) {
+                    Scripts.Add(script);
+                }
+                else if (exprNode is ExprIdentNode property) {
+                    Properties.Add(property);
+                }
+            }
         }
 
         private static int[] GetGroupExprCombination(

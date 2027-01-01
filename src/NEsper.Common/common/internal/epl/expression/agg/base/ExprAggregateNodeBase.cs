@@ -100,6 +100,11 @@ namespace com.espertech.esper.common.@internal.epl.expression.agg.@base
 
         public override ExprNode Validate(ExprValidationContext validationContext)
         {
+            if (validationContext.IsAggregationFutureNameAlreadySet && aggregationForgeFactory != null) {
+                // validated earlier against the streams that it aggregates, which are not those of this context
+                return null;
+            }
+
             ValidatePositionals(validationContext);
             aggregationForgeFactory = ValidateAggregationChild(validationContext);
             if (!validationContext.IsAggregationFutureNameAlreadySet) {

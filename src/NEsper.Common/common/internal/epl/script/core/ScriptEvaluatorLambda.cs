@@ -15,15 +15,18 @@ namespace com.espertech.esper.common.@internal.epl.script.core
             LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
 
         private readonly Func<ScriptArgs, object> _scriptAction;
+        private readonly bool[] _nullWhenParameterNull;
 
         public ScriptEvaluatorLambda(
             string scriptName,
             string[] parameterNames,
             ExprEvaluator[] parameters,
             Coercer coercer,
-            ExpressionScriptCompiled compiled) : base(scriptName, parameterNames, parameters, coercer)
+            ExpressionScriptCompiled compiled,
+            bool[] nullWhenParameterNull) : base(scriptName, parameterNames, parameters, coercer)
         {
             _scriptAction = compiled.ScriptAction;
+            _nullWhenParameterNull = nullWhenParameterNull;
         }
 
         private IDictionary<string, object> GetBindings(ExprEvaluatorContext exprEvaluatorContext)
@@ -42,6 +45,10 @@ namespace com.espertech.esper.common.@internal.epl.script.core
             for (var i = 0; i < ParameterNames.Length; i++) {
                 var parameterName = ParameterNames[i];
                 var parameterValue = Parameters[i].Evaluate(eventsPerStream, isNewData, context);
+                if (parameterValue == null && _nullWhenParameterNull != null && _nullWhenParameterNull[i]) {
+                    return null;
+                }
+
                 bindings.Put(parameterName, parameterValue);
             }
 

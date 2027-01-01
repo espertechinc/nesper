@@ -29,6 +29,7 @@ namespace com.espertech.esper.common.@internal.epl.script.core
         private readonly string[] parameterNames;
         private readonly ExprNode[] parameters;
         private readonly Type returnType;
+        private readonly bool[] nullWhenParameterNull;
 
         public ScriptDescriptorCompileTime(
             string optionalDialect,
@@ -37,7 +38,8 @@ namespace com.espertech.esper.common.@internal.epl.script.core
             string[] parameterNames,
             ExprNode[] parameters,
             Type returnType,
-            string defaultDialect)
+            string defaultDialect,
+            bool[] nullWhenParameterNull)
         {
             this.optionalDialect = optionalDialect;
             this.scriptName = scriptName;
@@ -46,6 +48,7 @@ namespace com.espertech.esper.common.@internal.epl.script.core
             this.parameters = parameters;
             this.returnType = returnType;
             _defaultDialect = defaultDialect;
+            this.nullWhenParameterNull = nullWhenParameterNull;
         }
 
         public CodegenExpression Make(
@@ -62,6 +65,7 @@ namespace com.espertech.esper.common.@internal.epl.script.core
                 .SetProperty(Ref("sd"), "ParameterNames", Constant(parameterNames))
                 .SetProperty(Ref("sd"), "EvaluationTypes", Constant(ExprNodeUtilityQuery.GetExprResultTypes(parameters)))
                 .SetProperty(Ref("sd"), "Parameters", ExprNodeUtilityCodegen.CodegenEvaluators(parameters, method, GetType(), classScope))
+                .SetProperty(Ref("sd"), "NullWhenParameterNull", Constant(nullWhenParameterNull))
                 .SetProperty(Ref("sd"), "DefaultDialect", Constant(_defaultDialect))
                 .SetProperty(Ref("sd"), "ImportService", 
                     ExprDotMethodChain(EPStatementInitServicesConstants.REF)
