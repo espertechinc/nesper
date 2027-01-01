@@ -73,9 +73,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
 
         private static void CheckConstantVariableAsIndex()
         {
-            using (var runtime = new SupportItemRuntime(
-                       configuration => configuration.Common.AddVariable("matchIndex", typeof(int), 1, true))) {
+            using (var runtime = new SupportItemRuntime()) {
                 runtime.Deploy(
+                    "create constant variable int matchIndex = 1;\n" +
                     Statement("(2,4)", "first(B.N,matchIndex)|last(B.N,matchIndex)"),
                     _ => null,
                     "c0",
