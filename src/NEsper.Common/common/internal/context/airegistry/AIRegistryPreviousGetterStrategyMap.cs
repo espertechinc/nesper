@@ -6,6 +6,7 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 using com.espertech.esper.common.@internal.epl.expression.core;
@@ -20,7 +21,9 @@ namespace com.espertech.esper.common.@internal.context.airegistry
 
         protected internal AIRegistryPreviousGetterStrategyMap()
         {
-            services = new Dictionary<int, PreviousGetterStrategy>();
+            // Partitions start and end while other partitions read, and reads take no lock.
+            // The concurrency level only limits simultaneous starts and ends, so one lock is enough.
+            services = new ConcurrentDictionary<int, PreviousGetterStrategy>(1, 31);
         }
 
         public void AssignService(
