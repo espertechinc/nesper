@@ -36,11 +36,11 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
             WithAndWithoutIndex,
             FirstNegative,
             LastNegative,
-            NotAConstant
+            NotAConstant,
+            ConstantVariable
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void FirstAndLastUseTheirIndex([Values] IndexCase measures)
         {
             switch (measures) {
@@ -62,9 +62,27 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
                 case IndexCase.LastNegative:
                     CheckRefused("last(B.N,-1)", INDEX_MESSAGE);
                     break;
-                default:
+                case IndexCase.NotAConstant:
                     CheckRefused("first(B.N, A.N-9)", INDEX_MESSAGE);
                     break;
+                default:
+                    CheckConstantVariableAsIndex();
+                    break;
+            }
+        }
+
+        private static void CheckConstantVariableAsIndex()
+        {
+            using (var runtime = new SupportItemRuntime(
+                       configuration => configuration.Common.AddVariable("matchIndex", typeof(int), 1, true))) {
+                runtime.Deploy(
+                    Statement("(2,4)", "first(B.N,matchIndex)|last(B.N,matchIndex)"),
+                    _ => null,
+                    "c0",
+                    "c1");
+                runtime.Send(Events);
+
+                Assert.That(runtime.Rows, Is.EqualTo(new[] { new object[] { 30, 30 } }));
             }
         }
 
@@ -78,7 +96,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void MaxByAndMinByGiveTheEventOfTheLargestAndSmallestValue([Values] SortedCase measures)
         {
             switch (measures) {
@@ -131,7 +148,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void NamedFilterLimitsTheAggregatedEvents([Values] FilterCase measures)
         {
             switch (measures) {
@@ -177,7 +193,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void SeveralSortCriteriaCompileInAnOuterJoin([Values] OuterJoinCase form)
         {
             if (form == OuterJoinCase.EverInMeasures) {
@@ -210,7 +225,6 @@ namespace com.espertech.esper.runtime.@internal.kernel.service
         }
 
         [Test]
-        [Ignore("Not implemented yet")]
         public void RefusedMeasuresKeepTheirMessage([Values] RemoveStreamFunction function)
         {
             if (function == RemoveStreamFunction.Window) {
