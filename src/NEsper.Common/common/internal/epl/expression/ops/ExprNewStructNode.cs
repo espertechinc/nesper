@@ -95,8 +95,8 @@ namespace com.espertech.esper.common.@internal.epl.expression.ops
                 return false;
             }
 
-            var columnNamesSet = new HashSet<string>(ColumnNames);
-            return columnNamesSet.SetEquals(other.ColumnNames);
+            // callers compare the values by position, so the names must match by position too
+            return ColumnNames.AsSpan().SequenceEqual(other.ColumnNames);
         }
 
         public override void ToPrecedenceFreeEPL(

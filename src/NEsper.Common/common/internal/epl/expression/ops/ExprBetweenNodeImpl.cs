@@ -139,8 +139,10 @@ namespace com.espertech.esper.common.@internal.epl.expression.ops
             ExprNode node,
             bool ignoreStreamPrefix)
         {
-            var other = node as ExprBetweenNodeImpl;
-            return other?.IsNotBetween == IsNotBetween;
+            return node is ExprBetweenNodeImpl other &&
+                   other.IsNotBetween == IsNotBetween &&
+                   other.IsLowEndpointIncluded == IsLowEndpointIncluded &&
+                   other.IsHighEndpointIncluded == IsHighEndpointIncluded;
         }
 
         public override ExprPrecedenceEnum Precedence => ExprPrecedenceEnum.RELATIONAL_BETWEEN_IN;

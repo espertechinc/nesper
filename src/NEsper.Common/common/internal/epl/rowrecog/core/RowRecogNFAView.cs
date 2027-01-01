@@ -988,18 +988,23 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
         {
             var aggregationServiceFactories = _factory.Desc.AggregationServiceFactories;
             if (aggregationServiceFactories != null) {
-                // we must synchronize here when aggregations are used
-                // since expression futures are set
                 var aggregationServices = new AggregationService[aggregationServiceFactories.Length];
                 for (var i = 0; i < aggregationServices.Length; i++) {
                     if (aggregationServiceFactories[i] != null) {
                         aggregationServices[i] = aggregationServiceFactories[i]
                             .MakeService(_agentInstanceContext, null, null, null);
-                        _factory.Desc.AggregationResultFutureAssignables[i].Assign(aggregationServices[i]);
                     }
                 }
 
+                // The futures that the measures read belong to the statement and are shared by all of its
+                // partitions: assigning them and computing the row must happen under one lock.
                 lock (_factory) {
+                    for (var i = 0; i < aggregationServices.Length; i++) {
+                        if (aggregationServices[i] != null) {
+                            _factory.Desc.AggregationResultFutureAssignables[i].Assign(aggregationServices[i]);
+                        }
+                    }
+
                     return GenerateOutputRowUnderLockIfRequired(entry, aggregationServices);
                 }
             }
