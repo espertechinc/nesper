@@ -83,11 +83,14 @@ namespace com.espertech.esper.common.@internal.epl.expression.core
             ExprNode node,
             bool ignoreStreamPrefix)
         {
-            if (node is ExprNodeValidated nodeValidated) {
-                return inner.EqualsNode(nodeValidated.inner, false);
+            var other = node is ExprNodeValidated nodeValidated ? nodeValidated.inner : node;
+            if (ReferenceEquals(inner, other)) {
+                return true;
             }
 
-            return inner.EqualsNode(node, false);
+            // this node does not expose the child nodes of the inner expression, so callers cannot compare them
+            return ExprNodeUtilityCompare.DeepEquals(inner, other, false) &&
+                   !ExprSubstitutionNode.HasUnnamedParameter(inner);
         }
 
         public override ExprNode Validate(ExprValidationContext validationContext)
