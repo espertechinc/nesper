@@ -27,6 +27,7 @@ using com.espertech.esper.common.@internal.epl.expression.core;
 using com.espertech.esper.common.@internal.epl.expression.prev;
 using com.espertech.esper.common.@internal.epl.expression.time.eval;
 using com.espertech.esper.common.@internal.epl.expression.time.node;
+using com.espertech.esper.common.@internal.epl.expression.variable;
 using com.espertech.esper.common.@internal.epl.expression.visitor;
 using com.espertech.esper.common.@internal.epl.rowrecog.nfa;
 using com.espertech.esper.common.@internal.epl.streamtype;
@@ -628,6 +629,11 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
             for (var i = 0; i < aggregateNode.ChildNodes.Length; i++) {
                 var child = aggregateNode.ChildNodes[i];
                 if (child is ExprNamedParameterNode || child is ExprOrderedExpr) {
+                    if (child is ExprNamedParameterNode) {
+                        // must be checked here, as subselects and aggregations can't be found once the expression is replaced
+                        ExprNodeUtilityValidate.ValidateNoSpecialsGroupByExpressions(child.ChildNodes);
+                    }
+
                     for (var j = 0; j < child.ChildNodes.Length; j++) {
                         child.SetChildNode(j, ValidateAggregationParameter(child.ChildNodes[j], validationContext, visitor));
                     }
@@ -650,7 +656,8 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
                 parameter,
                 validationContext);
             validated.Accept(visitor);
-            return new ExprNodeValidated(validated);
+            // a variable stays visible, as an index may be a constant variable; validating it again changes nothing
+            return validated is ExprVariableNode ? validated : new ExprNodeValidated(validated);
         }
 
         /// <summary>
@@ -670,10 +677,16 @@ namespace com.espertech.esper.common.@internal.epl.rowrecog.core
                 return true;
             }
 
-            if (linear.PositionalParams.Length > 2 ||
-                !index.ForgeConstantType.IsCompileTimeConstant ||
-                !(index.ExprEvaluator.Evaluate(null, true, null) is int value) ||
-                value < 0) {
+            // The value of a constant variable that is preconfigured or comes from another module is known only at deployment:
+            // the index is then read at runtime, and a negative one finds no event.
+            var isDeployTimeVariable =
+                index is ExprVariableNode && index.ForgeConstantType == ExprForgeConstantType.DEPLOYCONST;
+            var isValidConstant =
+                index.ForgeConstantType.IsCompileTimeConstant &&
+                index.ExprEvaluator.Evaluate(null, true, null) is int value &&
+                value >= 0;
+
+            if (linear.PositionalParams.Length > 2 || !(isDeployTimeVariable || isValidConstant)) {
                 throw new ExprValidationException(
                     "The '" +
                     linear.AggregationFunctionName +
