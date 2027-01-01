@@ -39,6 +39,10 @@ namespace com.espertech.esper.common.@internal.context.mgr
                 var contextControllerFactory = controllerFactories[i];
                 ContextControllers[i] = contextControllerFactory.Create(this);
             }
+
+            if (ContextControllers[^1] is ContextControllerWPendingEvents { IsDeliverPendingEvents: true } controller) {
+                PendingEvents = new ContextPartitionPendingEvents(this, controller);
+            }
         }
 
         public ContextController[] ContextControllers { get; }
@@ -46,6 +50,12 @@ namespace com.espertech.esper.common.@internal.context.mgr
         public AgentInstanceContext AgentInstanceContextCreate { get; }
 
         public ContextManagerResident ContextManager { get; }
+
+        /// <summary>
+        ///     Delivers events that are pending while partitions change, or null when the innermost controller is not of
+        ///     a kind that has partitions by key that end and start again.
+        /// </summary>
+        public ContextPartitionPendingEvents PendingEvents { get; }
 
         public ContextPartitionInstantiationResult ContextPartitionInstantiate(
             IntSeqKey controllerPathId,
@@ -97,6 +107,12 @@ namespace com.espertech.esper.common.@internal.context.mgr
                 AgentInstanceContextCreate.StatementContext);
 
             // handle leaf creation
+            var origin = PendingEvents?.PartitionStarting(controllerPathId, partitionKey, optionalTriggeringEvent);
+            Action<AgentInstanceContext> installHandler = null;
+            if (PendingEvents != null) {
+                installHandler = aiContext => PendingEvents.InstallFilterFaultHandler(aiContext, origin);
+            }
+
             IList<AgentInstance> startedInstances = new List<AgentInstance>(2);
             foreach (var statementEntry in ContextManager.Statements) {
                 var statementDesc = statementEntry.Value;
@@ -116,7 +132,8 @@ namespace com.espertech.esper.common.@internal.context.mgr
                     assignedContextId,
                     statementDesc,
                     contextBean,
-                    proxy);
+                    proxy,
+                    installHandler);
                 startedInstances.Add(agentInstance);
             }
 
@@ -260,6 +277,11 @@ namespace com.espertech.esper.common.@internal.context.mgr
 
         public void StartLateStatement(ContextControllerStatementDesc statement)
         {
+            Action<AgentInstanceContext> installHandler = null;
+            if (PendingEvents != null) {
+                installHandler = PendingEvents.InstallFilterFaultHandlerLate;
+            }
+
             var ids = ContextManager.ContextPartitionIdService.Ids;
             foreach (var cpid in ids) {
                 var partitionKeys = ContextManager.ContextPartitionIdService.GetPartitionKeys(cpid);
@@ -287,7 +309,8 @@ namespace com.espertech.esper.common.@internal.context.mgr
                     cpid,
                     statement,
                     contextBean,
-                    proxy);
+                    proxy,
+                    installHandler);
             }
         }
 
@@ -374,6 +397,12 @@ namespace com.espertech.esper.common.@internal.context.mgr
             //   T1 encounteres newer filter version, invokes filter fault handler, evaluates event against filters, passes event to statement-partition
             //
             // To avoid duplicate processing into the statement-partition, filter by comparing statement-partition filter version.
+            if (PendingEvents != null) {
+                // shares the record of what was served with the filter fault handlers of the partitions
+                PendingEvents.HandleContextFilterFault(theEvent, version);
+                return false;
+            }
+
             var ids = ContextManager.ContextPartitionIdService.Ids;
             foreach (var stmt in ContextManager.Statements) {
                 var agentInstances = ContextManagerUtil.GetAgentInstancesFiltered(

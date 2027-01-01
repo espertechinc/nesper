@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.@internal.collection;
 using com.espertech.esper.common.@internal.context.controller.condition;
+using com.espertech.esper.common.@internal.context.controller.core;
 using com.espertech.esper.common.@internal.context.mgr;
 using com.espertech.esper.common.@internal.context.util;
 using com.espertech.esper.compat;
@@ -18,8 +19,8 @@ using com.espertech.esper.compat.collections;
 
 namespace com.espertech.esper.common.@internal.context.controller.initterm
 {
-    public partial class ContextControllerInitTermOverlap : ContextControllerInitTermBase,
-        ContextControllerInitTermWDistinct
+    public class ContextControllerInitTermOverlap : ContextControllerInitTermBase,
+        ContextControllerWPendingEvents
     {
         private readonly EventBean[] eventsPerStreamDistinct;
 
@@ -36,18 +37,22 @@ namespace com.espertech.esper.common.@internal.context.controller.initterm
                 }
 
                 eventsPerStreamDistinct = new EventBean[1];
-                DistinctLastTriggerEvents = new LRUCache<object, EventBean>(16);
             }
             else {
                 DistinctSvc = null;
-                DistinctLastTriggerEvents = null;
                 eventsPerStreamDistinct = null;
             }
         }
 
         public ContextControllerInitTermDistinctSvc DistinctSvc { get; }
 
-        public LRUCache<object, EventBean> DistinctLastTriggerEvents { get; }
+        public bool IsDeliverPendingEvents => DistinctSvc != null && _factory.FactoryEnv.IsLeaf;
+
+        public object GetPendingEventKey(object partitionKey)
+        {
+            // the key of the event that started the partition, since only that event is sure to have one
+            return GetDistinctKey(((ContextControllerInitTermPartitionKey)partitionKey).TriggeringEvent);
+        }
 
         public object GetDistinctKey(EventBean eventBean)
         {
@@ -154,13 +159,12 @@ namespace com.espertech.esper.common.@internal.context.controller.initterm
                 startCondition.Activate(optionalTriggeringEvent, null, optionalTriggeringPattern);
             }
 
-            var agentInstances = InstantiateAndActivateEndCondition(
+            InstantiateAndActivateEndCondition(
                 controllerPath,
                 optionalTriggeringEvent,
                 optionalTriggeringPattern,
                 optionalTriggeringPattern,
                 startCondition);
-            InstallFilterFaultHandler(agentInstances, controllerPath);
         }
 
         private void RangeNotificationEnd(
@@ -202,7 +206,12 @@ namespace com.espertech.esper.common.@internal.context.controller.initterm
             }
 
             var key = GetDistinctKey(optionalTriggeringEvent);
-            DistinctLastTriggerEvents.Put(key, optionalTriggeringEvent);
+            if (IsDeliverPendingEvents &&
+                realization.PendingEvents.IsStartedOrDelivered(optionalTriggeringEvent, controllerPath, key)) {
+                // the event has had its partition for this key
+                return false;
+            }
+
             return DistinctSvc.AddUnlessExists(controllerPath, key);
         }
 
@@ -213,24 +222,6 @@ namespace com.espertech.esper.common.@internal.context.controller.initterm
             var @event = value.PartitionKey.TriggeringEvent;
             var key = GetDistinctKey(@event);
             DistinctSvc.Remove(controllerPath, key);
-        }
-
-        private void InstallFilterFaultHandler(
-            IList<AgentInstance> agentInstances,
-            IntSeqKey controllerPath)
-        {
-            if (agentInstances.IsEmpty()) {
-                return;
-            }
-
-            if (DistinctSvc == null) {
-                return;
-            }
-
-            FilterFaultHandler myFaultHandler = new DistinctFilterFaultHandler(this, controllerPath);
-            foreach (var agentInstance in agentInstances) {
-                agentInstance.AgentInstanceContext.EpStatementAgentInstanceHandle.FilterFaultHandler = myFaultHandler;
-            }
         }
     }
 } // end of namespace

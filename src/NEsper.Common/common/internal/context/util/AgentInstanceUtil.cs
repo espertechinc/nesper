@@ -197,12 +197,17 @@ namespace com.espertech.esper.common.@internal.context.util
                 null);
         }
 
+        /// <summary>
+        ///     Starts a statement in a context partition.
+        /// </summary>
+        /// <param name="beforeStart">see <see cref="Start" /></param>
         public static AgentInstance StartStatement(
             StatementContextRuntimeServices services,
             int assignedContextId,
             ContextControllerStatementDesc statementDesc,
             MappedEventBean contextBean,
-            AgentInstanceFilterProxy proxy)
+            AgentInstanceFilterProxy proxy,
+            Action<AgentInstanceContext> beforeStart = null)
         {
             var result = Start(
                 services,
@@ -210,17 +215,25 @@ namespace com.espertech.esper.common.@internal.context.util
                 assignedContextId,
                 contextBean,
                 proxy,
-                false);
+                false,
+                beforeStart);
             return new AgentInstance(result.StopCallback, result.AgentInstanceContext, result.FinalView);
         }
 
+        /// <summary>
+        ///     Starts a statement in a context partition.
+        /// </summary>
+        /// <param name="beforeStart">
+        ///     optional, called once before the lock of the partition is taken and before the statement adds any filter
+        /// </param>
         public static StatementAgentInstanceFactoryResult Start(
             StatementContextRuntimeServices services,
             ContextControllerStatementDesc statement,
             int agentInstanceId,
             MappedEventBean contextProperties,
             AgentInstanceFilterProxy agentInstanceFilterProxy,
-            bool isRecoveringResilient)
+            bool isRecoveringResilient,
+            Action<AgentInstanceContext> beforeStart = null)
         {
             var statementContext = statement.Lightweight.StatementContext;
 
@@ -258,6 +271,8 @@ namespace com.espertech.esper.common.@internal.context.util
                 agentInstanceContext.EpStatementAgentInstanceHandle.StatementAgentInstanceLock;
 
             agentInstanceContext.InstrumentationProvider.QContextPartitionAllocate(agentInstanceContext);
+
+            beforeStart?.Invoke(agentInstanceContext);
 
             using (statementAgentInstanceLock.AcquireWriteLock()) {
                 try {
