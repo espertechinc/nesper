@@ -79,6 +79,12 @@ namespace com.espertech.esper.common.@internal.context.controller.initterm
             initTermSvc.MgmtUpdSetStartCondition(path, startCondition);
 
             if (isTriggeringEventMatchesFilter || startCondition.IsImmediate) {
+                // This partition holds its key like one that a later event starts, so that no second partition
+                // starts beside it. Esper for Java does not register the key here, and starts the second one.
+                if (DistinctSvc != null && isTriggeringEventMatchesFilter) {
+                    DistinctSvc.AddUnlessExists(path, GetDistinctKey(optionalTriggeringEvent));
+                }
+
                 InstantiateAndActivateEndCondition(
                     path,
                     optionalTriggeringEvent,
