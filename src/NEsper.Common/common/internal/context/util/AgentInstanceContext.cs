@@ -73,10 +73,7 @@ namespace com.espertech.esper.common.@internal.context.util
             InstrumentationProvider = instrumentationProvider;
         }
 
-        public virtual object FilterReboolConstant {
-            get => null;
-            set { }
-        }
+        public virtual object FilterReboolConstant { get; set; }
 
         public AgentInstanceFilterProxy AgentInstanceFilterProxy { get; }
 
