@@ -109,8 +109,9 @@ namespace NEsper.Avro.Core
                 null,
                 null);
 
-            fragmentTypeCache.Add(recordSchema.Name, fragmentType);
-            return new FragmentEventType(fragmentType, indexed, false, false);
+            // event types are compared by reference: all callers must get the one that was stored first
+            var stored = fragmentTypeCache.GetOrAdd(recordSchema.Name, fragmentType);
+            return new FragmentEventType(stored, indexed, false, false);
         }
     }
 } // end of namespace

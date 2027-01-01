@@ -128,10 +128,7 @@ namespace com.espertech.esper.common.@internal.@event.variant
                 return null;
             }
 
-            // property numbers should start at zero since the serve as array index
-            var propertyGetterCache = variantEventType.VariantPropertyGetterCache;
-            propertyGetterCache.AddGetters(propertyName);
-
+            variantEventType.VariantPropertyGetterCache.AddGetters(propertyName);
             EventPropertyGetterSPI getter;
             if (mustCoerce) {
                 var caster = SimpleTypeCasterFactory.GetCaster(null, commonType);

@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -41,8 +42,11 @@ namespace NEsper.Avro.Core
 
         private EventPropertyDescriptor[] _propertyDescriptors;
         private string[] _propertyNames;
-        private Dictionary<string, EventPropertyGetterSPI> _propertyGetterCache;
-        private IDictionary<string, EventPropertyGetter> _propertyGetterCodegeneratedCache;
+
+        // Concurrent, since any thread that reads a property may add to it; sized (1, 31) to stay small, since there is
+        // one per event type and writes are rare.
+        private readonly IDictionary<string, EventPropertyGetterSPI> _propertyGetterCache =
+            new ConcurrentDictionary<string, EventPropertyGetterSPI>(1, 31);
 
         public AvroEventType(
             EventTypeMetadata metadata,
@@ -100,10 +104,6 @@ namespace NEsper.Avro.Core
                 return true;
             }
 
-            if (_propertyGetterCache == null) {
-                _propertyGetterCache = new Dictionary<string, EventPropertyGetterSPI>();
-            }
-
             return AvroPropertyUtil.GetGetter(
                        _avroSchema,
                        Metadata.ModuleName,
@@ -119,10 +119,6 @@ namespace NEsper.Avro.Core
 
         public EventPropertyGetterSPI GetGetterSPI(string propertyExpression)
         {
-            if (_propertyGetterCache == null) {
-                _propertyGetterCache = new Dictionary<string, EventPropertyGetterSPI>();
-            }
-
             return AvroPropertyUtil.GetGetter(
                 _avroSchema,
                 Metadata.ModuleName,
@@ -137,22 +133,8 @@ namespace NEsper.Avro.Core
 
         public EventPropertyGetter GetGetter(string propertyName)
         {
-            if (_propertyGetterCodegeneratedCache == null) {
-                _propertyGetterCodegeneratedCache = new Dictionary<string, EventPropertyGetter>();
-            }
-
-            var getter = _propertyGetterCodegeneratedCache.Get(propertyName);
-            if (getter != null) {
-                return getter;
-            }
-
-            var getterSPI = GetGetterSPI(propertyName);
-            if (getterSPI == null) {
-                return null;
-            }
-
-            _propertyGetterCodegeneratedCache.Put(propertyName, getterSPI);
-            return getterSPI;
+            // look in the cache here first: the full lookup costs noticeably more, even for a cached getter
+            return _propertyGetterCache.Get(propertyName) ?? GetGetterSPI(propertyName);
         }
 
         public FragmentEventType GetFragmentType(string propertyExpression)

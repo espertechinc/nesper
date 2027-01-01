@@ -27,9 +27,7 @@ namespace com.espertech.esper.common.@internal.@event.variant
             string propertyName,
             EventType[] variants)
         {
-            // property numbers should start at zero since the serve as array index
-            var propertyGetterCache = variantEventType.VariantPropertyGetterCache;
-            propertyGetterCache.AddGetters(propertyName);
+            variantEventType.VariantPropertyGetterCache.AddGetters(propertyName);
             EventPropertyGetterSPI getter = new VariantEventPropertyGetterAny(variantEventType, propertyName);
             return new VariantPropertyDesc(typeof(object), getter, true);
         }

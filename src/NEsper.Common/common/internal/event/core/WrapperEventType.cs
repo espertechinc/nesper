@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -60,6 +61,8 @@ namespace com.espertech.esper.common.@internal.@event.core
         private IDictionary<string, EventPropertyDescriptor> _propertyDescriptorMap;
 
         private readonly bool _isNoMapProperties;
+        // Concurrent, since any thread that reads a property may add to it; sized (1, 31) to stay small, since there is
+        // one per event type and writes are rare.
         private readonly IDictionary<string, EventPropertyGetterSPI> _propertyGetterCache;
         private readonly EventBeanTypedEventFactory _eventBeanTypedEventFactory;
         private EventPropertyDescriptor[] _writableProperties;
@@ -102,7 +105,7 @@ namespace com.espertech.esper.common.@internal.@event.core
                 beanEventTypeFactory);
             _isNoMapProperties = properties.IsEmpty();
             _eventBeanTypedEventFactory = eventBeanTypedEventFactory;
-            _propertyGetterCache = new Dictionary<string, EventPropertyGetterSPI>();
+            _propertyGetterCache = new ConcurrentDictionary<string, EventPropertyGetterSPI>(1, 31);
 
             UpdatePropertySet();
 

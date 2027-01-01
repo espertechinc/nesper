@@ -7,6 +7,7 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
@@ -36,6 +37,8 @@ namespace com.espertech.esper.common.@internal.@event.xml
         private static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
         private readonly bool isPropertyExpressionXPath;
+        // Concurrent, since any thread that reads a property may add to it; sized (1, 31) to stay small, since there is
+        // one per event type and writes are rare.
         private readonly IDictionary<string, EventPropertyGetterSPI> propertyGetterCache;
         private readonly string rootElementNamespace;
 
@@ -59,7 +62,7 @@ namespace com.espertech.esper.common.@internal.@event.xml
             eventTypeResolver,
             xmlEventTypeFactory)
         {
-            propertyGetterCache = new Dictionary<string, EventPropertyGetterSPI>();
+            propertyGetterCache = new ConcurrentDictionary<string, EventPropertyGetterSPI>(1, 31);
             SchemaModel = schemaModel;
             rootElementNamespace = config.RootElementNamespace;
             schemaModelRoot = SchemaUtil.FindRootElement(schemaModel, rootElementNamespace, RootElementName);
