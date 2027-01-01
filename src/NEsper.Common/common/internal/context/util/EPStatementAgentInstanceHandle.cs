@@ -50,6 +50,13 @@ namespace com.espertech.esper.common.@internal.context.util
 
         public FilterFaultHandler FilterFaultHandler { get; set; }
 
+        /// <summary>
+        ///     Whether all matches of one event for this handle are processed together, under one lock and one check
+        ///     of the filter version, at the place of the first match. Set for the handle of an overlapping context,
+        ///     for which one event can match the start condition and the end conditions of several partitions.
+        /// </summary>
+        public bool IsProcessMatchesTogether { get; set; }
+
         public int StatementId => StatementHandle.StatementId;
 
         public MultiMatchHandler MultiMatchHandler => StatementHandle.MultiMatchHandler;

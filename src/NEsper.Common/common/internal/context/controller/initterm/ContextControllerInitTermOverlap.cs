@@ -43,6 +43,13 @@ namespace com.espertech.esper.common.@internal.context.controller.initterm
                 DistinctLastTriggerEvents = null;
                 eventsPerStreamDistinct = null;
             }
+
+            // One event may start a partition and end others. The event services already group the matches
+            // of a handle that can self-join.
+            var handle = realization.AgentInstanceContextCreate.EpStatementAgentInstanceHandle;
+            if (!handle.IsCanSelfJoin) {
+                handle.IsProcessMatchesTogether = true;
+            }
         }
 
         public ContextControllerInitTermDistinctSvc DistinctSvc { get; }
