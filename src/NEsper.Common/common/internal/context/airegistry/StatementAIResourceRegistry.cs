@@ -66,6 +66,8 @@ namespace com.espertech.esper.common.@internal.context.airegistry
                     entry.Value.DeassignService(agentInstanceId);
                 }
             }
+
+            AgentInstanceRowRecogPreviousStrategy?.DeassignService(agentInstanceId);
         }
     }
 } // end of namespace
