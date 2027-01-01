@@ -692,6 +692,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				InstrumentationHelper.Get().QEventCP(theEvent, handle, specificServices.SchedulingService.Time);
 			}
 
+			StaleEventDelivery stale = null;
 			handle.StatementAgentInstanceLock.EnterWriteLock();
 			try {
 				if (handle.HasVariables) {
@@ -699,16 +700,22 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				}
 
 				if (!handle.IsCurrentFilter(version)) {
-					outcome = FilterMatchOutcome.HANDLED;
-					if (handle.FilterFaultHandler == null || !handle.FilterFaultHandler.HandleFilterFault(theEvent, version)) {
-						if (isReevaluation || handle.IsDestroyed) {
-							// the caller evaluates again, after the lock is released
-							outcome = FilterMatchOutcome.STALE;
-						}
-						else {
-							// The lock of a live partition stays held, so that no other thread changes the
-							// partition, or allocates one for this event, before the event is evaluated again.
-							EvaluateUntilCurrent(handle, theEvent);
+					if (handle.FilterFaultHandler == null) {
+						// Served by itself after the lock is released, so it counts as delivered here.
+						stale = NewStaleEventDelivery(handle, theEvent, version);
+					}
+					else {
+						outcome = FilterMatchOutcome.HANDLED;
+						if (!handle.FilterFaultHandler.HandleFilterFault(theEvent, version)) {
+							if (isReevaluation || handle.IsDestroyed) {
+								// the caller evaluates again, after the lock is released
+								outcome = FilterMatchOutcome.STALE;
+							}
+							else {
+								// The lock of a live partition stays held, so that no other thread changes the
+								// partition, or allocates one for this event, before the event is evaluated again.
+								EvaluateUntilCurrent(handle, theEvent);
+							}
 						}
 					}
 				}
@@ -739,6 +746,9 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 					InstrumentationHelper.Get().AEventCP();
 				}
 			}
+
+			// after the lock of the partition is released
+			stale?.Deliver(null);
 
 			return outcome;
 		}
@@ -773,6 +783,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				InstrumentationHelper.Get().QEventCP(theEvent, handle, specificServices.SchedulingService.Time);
 			}
 
+			StaleEventDelivery stale = null;
 			handle.StatementAgentInstanceLock.EnterWriteLock();
 			try {
 				if (handle.HasVariables) {
@@ -780,16 +791,22 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				}
 
 				if (!handle.IsCurrentFilter(version)) {
-					outcome = FilterMatchOutcome.HANDLED;
-					if (handle.FilterFaultHandler == null || !handle.FilterFaultHandler.HandleFilterFault(theEvent, version)) {
-						if (isReevaluation || handle.IsDestroyed) {
-							// the caller evaluates again, after the lock is released
-							outcome = FilterMatchOutcome.STALE;
-						}
-						else {
-							// The lock of a live partition stays held, so that no other thread changes the
-							// partition, or allocates one for this event, before the event is evaluated again.
-							EvaluateUntilCurrent(handle, theEvent);
+					if (handle.FilterFaultHandler == null) {
+						// Served by itself after the lock is released, so it counts as delivered here.
+						stale = NewStaleEventDelivery(handle, theEvent, version);
+					}
+					else {
+						outcome = FilterMatchOutcome.HANDLED;
+						if (!handle.FilterFaultHandler.HandleFilterFault(theEvent, version)) {
+							if (isReevaluation || handle.IsDestroyed) {
+								// the caller evaluates again, after the lock is released
+								outcome = FilterMatchOutcome.STALE;
+							}
+							else {
+								// The lock of a live partition stays held, so that no other thread changes the
+								// partition, or allocates one for this event, before the event is evaluated again.
+								EvaluateUntilCurrent(handle, theEvent);
+							}
 						}
 					}
 				}
@@ -814,12 +831,33 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 				}
 			}
 
+			// after the lock of the partition is released
+			stale?.Deliver(handleCallback.FilterCallback);
+
 			return outcome;
+		}
+
+		private StaleEventDelivery NewStaleEventDelivery(
+			EPStatementAgentInstanceHandle handle,
+			EventBean theEvent,
+			long version)
+		{
+			return new StaleEventDelivery(
+				theEvent,
+				version,
+				handle,
+				_isPrioritized,
+				specificServices.FilterService,
+				_threadLocals.GetOrCreate().ExprEvaluatorContext,
+				_runtimeServices.VariableManagementService,
+				_runtimeServices.TableExprEvaluatorContext,
+				_runtimeServices.ExceptionHandlingService);
 		}
 
 		/// <summary>
 		/// Evaluates the filters of a statement again for an event that was matched before the filters changed, and
-		/// processes the matches, until none of them is stale.
+		/// processes the matches, until none of them is stale. This is for a statement whose context has a fault handler
+		/// of its own. All others are served by <see cref="StaleEventDelivery" />.
 		/// <para />
 		/// This differs from Esper for Java on purpose. Esper for Java gives up after 10 evaluations and drops the
 		/// event without an error; here the event is evaluated until it is current, because a partition that restarts

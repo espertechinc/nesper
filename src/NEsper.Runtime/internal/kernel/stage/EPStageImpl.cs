@@ -231,6 +231,7 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 
 			holder.AgentInstanceContext.EpStatementAgentInstanceHandle.StatementFilterVersion.StmtFilterVersion =
 				_stageSpecificServices.FilterService.FiltersVersion;
+			SetNotNew(holder);
 		}
 
 		private void ProcessUnstage(StatementResourceHolder holder)
@@ -246,6 +247,14 @@ namespace com.espertech.esper.runtime.@internal.kernel.stage
 			}
 
 			holder.AgentInstanceContext.EpStatementAgentInstanceHandle.StatementFilterVersion.StmtFilterVersion = _servicesContext.FilterService.FiltersVersion;
+			SetNotNew(holder);
+		}
+
+		// Each filter service counts versions on its own. A partition that is moved is not new to any event that the
+		// other filter service matches.
+		private static void SetNotNew(StatementResourceHolder holder)
+		{
+			holder.AgentInstanceContext.EpStatementAgentInstanceHandle.NewSinceFilterVersion = long.MinValue;
 		}
 
 		private void CheckDeploymentIdsExist(
