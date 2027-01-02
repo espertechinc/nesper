@@ -327,6 +327,78 @@ namespace com.espertech.esper.runtime.@internal.@event
                 });
         }
 
+        /// <summary>
+        /// Two XML types whose root elements have the same name, but whose schemas differ, each keep their own
+        /// properties when their events are read through a variant stream. Uses one thread.
+        /// </summary>
+        [TestCase("XmlOne", "XmlTwo")]
+        [TestCase("XmlTwo", "XmlOne")]
+        public void VariantStreamReadsXmlTypesWithTheSameRootElement(
+            string firstTypeName,
+            string secondTypeName)
+        {
+            var configuration = NewConfiguration();
+            configuration.Common.EventMeta.IsEnableXmlXsd = true;
+            AddXmlTypeWithIntElement(configuration, "XmlOne", "a");
+            AddXmlTypeWithIntElement(configuration, "XmlTwo", "b");
+
+            var variant = new ConfigurationCommonVariantStream { TypeVariance = TypeVariance.ANY };
+            configuration.Common.AddVariantStream("VariantEvents", variant);
+
+            var compiled = Compile(
+                configuration,
+                "insert into VariantEvents select * from XmlOne;\n" +
+                "insert into VariantEvents select * from XmlTwo;\n" +
+                "@name('s0') select a, b from VariantEvents;\n");
+
+            var runtime = EPRuntimeProvider.GetRuntime(TestContext.CurrentContext.Test.ID, configuration);
+            try {
+                var received = Listen(runtime.DeploymentService.Deploy(compiled), "s0");
+
+                foreach (var typeName in new[] { firstTypeName, secondTypeName, firstTypeName, secondTypeName }) {
+                    var element = typeName == "XmlOne" ? "a" : "b";
+                    var xml = new XmlDocument();
+                    xml.LoadXml($"<root><{element}>5</{element}></root>");
+
+                    received.Clear();
+                    runtime.EventService.SendEventXMLDOM(xml, typeName);
+
+                    // one send can deliver more than one result; each of them must have the sent values
+                    Assert.That(received, Is.Not.Empty);
+                    foreach (var theEvent in received) {
+                        Assert.That(
+                            theEvent.Get("a"),
+                            Is.EqualTo(typeName == "XmlOne" ? (object) 5 : null),
+                            $"property a of a {typeName} event");
+                        Assert.That(
+                            theEvent.Get("b"),
+                            Is.EqualTo(typeName == "XmlTwo" ? (object) 5 : null),
+                            $"property b of a {typeName} event");
+                    }
+                }
+            }
+            finally {
+                runtime.Destroy();
+            }
+        }
+
+        private static void AddXmlTypeWithIntElement(
+            Configuration configuration,
+            string typeName,
+            string element)
+        {
+            var schema =
+                "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">" +
+                "<xs:element name=\"root\"><xs:complexType><xs:sequence>" +
+                $"<xs:element name=\"{element}\" type=\"xs:int\"/>" +
+                "</xs:sequence></xs:complexType></xs:element>" +
+                "</xs:schema>";
+
+            configuration.Common.AddEventType(
+                typeName,
+                new ConfigurationCommonEventTypeXMLDOM { RootElementName = "root", SchemaText = schema });
+        }
+
         private void AssertConcurrentXmlReads(
             string schemaText,
             Func<int, object> expected)
