@@ -57,7 +57,7 @@ namespace com.espertech.esper.common.@internal.@event.variant
                 }
 
                 foreach (var entry in allGetters) {
-                    entry.Value.AddGetter(propertyName);
+                    entry.Value.AddGetter(propertyName, entry.Value.EventType);
                 }
             }
         }
@@ -86,7 +86,8 @@ namespace com.espertech.esper.common.@internal.@event.variant
                 return getter;
             }
 
-            return row.AddGetter(propertyName);
+            // ask the type of the event, not that of the row: equal types share a row, but their properties can differ
+            return row.AddGetter(propertyName, eventType);
         }
 
         private VariantPropertyGetterRow AddType(EventType eventType)
@@ -95,7 +96,7 @@ namespace com.espertech.esper.common.@internal.@event.variant
                 if (!allGetters.TryGetValue(eventType, out var row)) {
                     row = new VariantPropertyGetterRow(eventType);
                     foreach (var propertyName in properties) {
-                        row.AddGetter(propertyName);
+                        row.AddGetter(propertyName, eventType);
                     }
 
                     // other threads may see the row only once it is filled
@@ -122,10 +123,13 @@ namespace com.espertech.esper.common.@internal.@event.variant
             ///     Looks up the getter in the event type and stores it. A getter that the type does not have is not stored.
             /// </summary>
             /// <param name="propertyName">property name</param>
+            /// <param name="eventType">type to ask for the getter, equal to the type of the row</param>
             /// <returns>getter, or null if the type does not have one</returns>
-            internal EventPropertyGetter AddGetter(string propertyName)
+            internal EventPropertyGetter AddGetter(
+                string propertyName,
+                EventType eventType)
             {
-                var getter = EventType.GetGetter(propertyName);
+                var getter = eventType.GetGetter(propertyName);
                 if (getter != null) {
                     GetterPerProp[propertyName] = getter;
                 }
