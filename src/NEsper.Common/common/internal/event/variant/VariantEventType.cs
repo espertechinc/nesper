@@ -7,8 +7,8 @@
 ///////////////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Linq;
 
 using com.espertech.esper.common.client;
 using com.espertech.esper.common.client.configuration.common;
@@ -35,12 +35,15 @@ namespace com.espertech.esper.common.@internal.@event.variant
         private readonly EventType[] _variants;
         private readonly bool _variantAny;
         private readonly VariantPropResolutionStrategy _propertyResStrategy;
+
+        // Concurrent, since any thread that looks up a property may add to it; sized (1, 31) to stay small, since there
+        // is one per event type and writes are rare.
         private readonly IDictionary<string, VariantPropertyDesc> _propertyDesc;
+
         private readonly string[] _propertyNames;
         private readonly EventPropertyDescriptor[] _propertyDescriptors;
         private readonly IDictionary<string, EventPropertyDescriptor> _propertyDescriptorMap;
         private readonly VariantPropertyGetterCache _variantPropertyGetterCache;
-        private IDictionary<string, EventPropertyGetter> _propertyGetterCodegeneratedCache;
 
         /// <summary>
         /// Ctor.
@@ -62,28 +65,30 @@ namespace com.espertech.esper.common.@internal.@event.variant
                 _propertyResStrategy = new VariantPropResolutionStrategyDefault(this);
             }
 
-            _propertyDesc = new Dictionary<string, VariantPropertyDesc>();
+            _propertyDesc = new ConcurrentDictionary<string, VariantPropertyDesc>(1, 31);
+
+            // the order in which the properties are found is kept here, since a concurrent dictionary does not keep it
+            var propertyNames = new List<string>();
             foreach (var type in _variants) {
                 var properties = type.PropertyNames;
                 properties = CollectionUtil.CopyAndSort(properties);
                 foreach (var property in properties) {
-                    if (!_propertyDesc.ContainsKey(property)) {
-                        FindProperty(property);
+                    if (!_propertyDesc.ContainsKey(property) && FindProperty(property) != null) {
+                        propertyNames.Add(property);
                     }
                 }
             }
 
-            var propertyNameKeySet = _propertyDesc.Keys;
-            _propertyNames = propertyNameKeySet.ToArray();
+            _propertyNames = propertyNames.ToArray();
             
             // for each of the properties in each type, attempt to load the property to build a property list
-            _propertyDescriptors = new EventPropertyDescriptor[_propertyDesc.Count];
+            _propertyDescriptors = new EventPropertyDescriptor[_propertyNames.Length];
             _propertyDescriptorMap = new Dictionary<string, EventPropertyDescriptor>();
             var count = 0;
-            foreach (var desc in _propertyDesc) {
-                var type = desc.Value.PropertyType;
+            foreach (var propertyName in _propertyNames) {
+                var type = _propertyDesc.Get(propertyName).PropertyType;
                 var descriptor = new EventPropertyDescriptor(
-                    desc.Key,
+                    propertyName,
                     type,
                     false,
                     false,
@@ -91,7 +96,7 @@ namespace com.espertech.esper.common.@internal.@event.variant
                     false,
                     type.IsFragmentableType());
                 _propertyDescriptors[count++] = descriptor;
-                _propertyDescriptorMap.Put(desc.Key, descriptor);
+                _propertyDescriptorMap.Put(propertyName, descriptor);
             }
         }
 
@@ -119,22 +124,7 @@ namespace com.espertech.esper.common.@internal.@event.variant
 
         public EventPropertyGetter GetGetter(string propertyName)
         {
-            if (_propertyGetterCodegeneratedCache == null) {
-                _propertyGetterCodegeneratedCache = new Dictionary<string, EventPropertyGetter>();
-            }
-
-            var getter = _propertyGetterCodegeneratedCache.Get(propertyName);
-            if (getter != null) {
-                return getter;
-            }
-
-            var getterSPI = GetGetterSPI(propertyName);
-            if (getterSPI == null) {
-                return null;
-            }
-
-            _propertyGetterCodegeneratedCache.Put(propertyName, getterSPI);
-            return getterSPI;
+            return GetGetterSPI(propertyName);
         }
 
         public bool IsProperty(string property)

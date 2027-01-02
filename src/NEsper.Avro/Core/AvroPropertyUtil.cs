@@ -57,7 +57,7 @@ namespace NEsper.Avro.Core
         public static EventPropertyGetterSPI GetGetter(
             Schema avroSchema,
             string moduleName,
-            Dictionary<string, EventPropertyGetterSPI> propertyGetterCache,
+            IDictionary<string, EventPropertyGetterSPI> propertyGetterCache,
             IDictionary<string, PropertySetDescriptorItem> propertyDescriptors,
             string propertyName,
             bool addToCache,
@@ -426,7 +426,7 @@ namespace NEsper.Avro.Core
 
         private static void MayAddToGetterCache(
             string propertyName,
-            Dictionary<string, EventPropertyGetterSPI> propertyGetterCache,
+            IDictionary<string, EventPropertyGetterSPI> propertyGetterCache,
             EventPropertyGetterSPI getter,
             bool add)
         {

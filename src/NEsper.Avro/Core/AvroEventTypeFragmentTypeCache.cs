@@ -6,35 +6,35 @@
 // a copy of which has been included with this distribution in the license.txt file.  /
 ///////////////////////////////////////////////////////////////////////////////////////
 
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 
 using com.espertech.esper.common.@internal.@event.avro;
-using com.espertech.esper.compat.collections;
 
 namespace NEsper.Avro.Core
 {
     public class AvroEventTypeFragmentTypeCache
     {
-        private IDictionary<string, AvroSchemaEventType> _cacheByRecordSchemaName;
+        // Concurrent, since any thread that reads a property may add to it; sized (1, 31) to stay small, since writes
+        // are rare.
+        private readonly ConcurrentDictionary<string, AvroSchemaEventType> _cacheByRecordSchemaName =
+            new ConcurrentDictionary<string, AvroSchemaEventType>(1, 31);
 
         public AvroSchemaEventType Get(string recordSchemaName)
         {
-            if (_cacheByRecordSchemaName == null) {
-                _cacheByRecordSchemaName = new Dictionary<string, AvroSchemaEventType>();
-            }
-
-            return _cacheByRecordSchemaName.Get(recordSchemaName);
+            return _cacheByRecordSchemaName.TryGetValue(recordSchemaName, out var fragmentType) ? fragmentType : null;
         }
 
-        public void Add(
+        /// <summary>
+        ///     Stores the type unless the record schema already has one.
+        /// </summary>
+        /// <param name="recordSchemaName">name of the record schema</param>
+        /// <param name="fragmentType">type to store</param>
+        /// <returns>the stored type, which is the one that was added first</returns>
+        public AvroSchemaEventType GetOrAdd(
             string recordSchemaName,
             AvroSchemaEventType fragmentType)
         {
-            if (_cacheByRecordSchemaName == null) {
-                _cacheByRecordSchemaName = new Dictionary<string, AvroSchemaEventType>();
-            }
-
-            _cacheByRecordSchemaName.Put(recordSchemaName, fragmentType);
+            return _cacheByRecordSchemaName.GetOrAdd(recordSchemaName, fragmentType);
         }
     }
 } // end of namespace
